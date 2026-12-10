@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { App } from './App'
+import { App, type DraftAccess } from './App'
 import { Button } from './components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from './components/ui/dialog'
 import { createJobLabSource, type JobLabSupabase } from './supabase'
@@ -75,13 +75,13 @@ function Logout({ client }: { client: JobLabSupabase }) {
 
 function PilotWorkspace({ client, userId }: { client: JobLabSupabase; userId: string | null }) {
   const [source] = useState(() => createJobLabSource(client, userId))
-  const [draftAccess, setDraftAccess] = useState<'guest' | 'loading' | 'student' | 'company' | 'error'>(userId ? 'loading' : 'guest')
+  const [draftAccess, setDraftAccess] = useState<DraftAccess>(userId ? 'loading' : 'guest')
 
   useEffect(() => {
     if (!userId) return
     let active = true
     void source.getProfileRole().then((role) => {
-      if (active) setDraftAccess(role ?? 'error')
+      if (active) setDraftAccess(role ?? 'unassigned')
     }).catch(() => {
       if (active) setDraftAccess('error')
     })

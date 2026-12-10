@@ -68,6 +68,7 @@ export const demoInvitation = {
   id: 'invitation-repeat-orders',
   portfolioItemId: demoPortfolioItem.id,
   companyName: demoCase.companyName,
+  caseTitle: demoCase.title,
   kind: 'interview',
   status: 'sent',
   createdAt: '2026-11-12T09:10:00Z',

@@ -70,3 +70,16 @@ values
     'Приведите код функции без библиотек. Покажите ожидаемые результаты для вызовов (1000, 3), (1000, 3.1) и (1500, 4) и кратко объясните округление.', now()
   )
 on conflict (id) do nothing;
+
+-- Seed runs after migrations on a fresh local database.
+update public.cases c set answer_kind = f.kind, expected_result = f.result
+from (values
+  ('delivery-price', 'code', 'Функция расчёта доставки с примерами для границ тарифов'),
+  ('appointment', 'experiment', 'A/B-эксперимент и готовый текст напоминания'),
+  ('delivery-screen', 'ux', 'Структура экрана, сообщение при опоздании и ссылка на макет')
+) as f(slug, kind, result) where c.slug = f.slug;
+
+update public.cases set expected_result = 'Сравнение долей повторных заказов и гипотеза для проверки'
+where slug = 'repeat-orders';
+update public.cases set expected_result = 'Расчёт конверсии, изменение для проверки и метрика успеха'
+where slug = 'mobile-funnel';

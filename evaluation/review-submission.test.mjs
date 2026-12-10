@@ -59,7 +59,7 @@ test('review-submission', async (t) => {
         if (state.status === 'ready') return reply(state.ready)
         state.status = 'processing'
         return reply({
-          status: 'claimed', claim: 'claim', rubric_version: 1, answer: options.answer ?? answer,
+          status: 'claimed', claim: 'claim', rubric_version: 1, answer: options.answer ?? answer, structured: options.structured,
           case: {}, rubric: { criteria: [{ id: 'a' }], notes: '' },
         })
       }
@@ -168,6 +168,25 @@ test('review-submission', async (t) => {
     assert.equal(response.status, 200)
     assert.equal((await response.json()).review.criteria[0].evidence, code)
     assert.equal(state.finishes[0].p_review.criteria[0].evidence, code)
+  })
+
+  await t.test('anchors structured evidence to the stored code and calculation snapshot', async (ctx) => {
+    const code = 'function fee() {\r\n  return 150;\r\n}'
+    const fields = { source: code, expected1: '150', 'product-cart-loss': '40', legacy: 'private draft text' }
+    const state = setup(ctx, (model, _signal, request) => {
+      const { answerFields, evidenceOptions, evidenceFields } = JSON.parse(request.messages[1].content)
+      assert.equal(answerFields.source, code)
+      assert.equal(answerFields.legacy, undefined)
+      assert.equal(evidenceFields.e2, 'product-cart-loss')
+      const line = Object.keys(evidenceOptions).find((id) => evidenceOptions[id] === 'return 150;')
+      assert.ok(line)
+      return completion(model, { ...modelReview, criteria: [{ ...modelReview.criteria[0], evidence: line }] })
+    }, { structured: { version: 1, kind: 'code', fields } })
+    assert.equal((await call()).status, 200)
+    const [{ evidence, location }] = state.finishes[0].p_review.criteria
+    assert.equal(location.field, 'source')
+    assert.equal(evidence, 'return 150;')
+    assert.equal(code.slice(location.start, location.end), evidence)
   })
 
   await t.test('test model selection is scoped to the configured user and bypasses fallback', async (ctx) => {

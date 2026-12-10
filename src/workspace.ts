@@ -9,16 +9,12 @@ export async function loadWorkspace(reader: WorkspaceReader, slug: string, submi
     return null
   }
 
-  const [draft, submission, invitations] = await Promise.all([
+  const [draft, submission] = await Promise.all([
     reader.getDraft(jobCase.id),
     submissionId ? reader.getSubmission(submissionId) : reader.getLatestSubmission?.(jobCase.id),
-    reader.listInvitations(),
   ])
 
-  const caseSubmission = submission?.caseId === jobCase.id ? submission : null
-  const portfolioItem = caseSubmission ? await reader.getPortfolioItem(caseSubmission.id) : null
-
-  return { jobCase, draft, submission: caseSubmission, portfolioItem, invitations }
+  return { jobCase, draft, submission: submission?.caseId === jobCase.id ? submission : null }
 }
 
 export type Workspace = NonNullable<Awaited<ReturnType<typeof loadWorkspace>>>

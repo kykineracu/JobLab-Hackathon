@@ -1,8 +1,9 @@
+import { demoFormat } from './answer-formats'
 import lessonCases from './lesson-cases.json'
 import { demoCase } from './demo-data'
 import type { Case } from './contracts'
 
-export const cases: Case[] = [
+const catalog: Case[] = [
   demoCase,
   {
     id: 'case-delivery-screen', slug: 'delivery-screen', title: 'Спроектируйте экран отслеживания заказа',
@@ -75,3 +76,11 @@ export const cases: Case[] = [
     answerFormat: { kind: 'text', instructions: answerInstructions },
   })),
 ]
+
+export const cases = catalog.map((item): Case => {
+  const format = demoFormat[item.slug as keyof typeof demoFormat]
+  if (format) return { ...item, expectedResult: format[1], answerFormat: { ...item.answerFormat, kind: format[0] } }
+  const expectedResult = item.slug === 'repeat-orders' ? 'Сравнение долей повторных заказов и гипотеза для проверки'
+    : item.slug === 'mobile-funnel' ? 'Расчёт конверсии, изменение для проверки и метрика успеха' : undefined
+  return { ...item, expectedResult }
+})

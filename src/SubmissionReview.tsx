@@ -1,20 +1,111 @@
-import type { Submission } from './contracts'
+import { useEffect, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { AnswerView } from './components/cases/AnswerView'
+import { formatFields } from './answer-formats'
+import type { EvidenceLocation, Submission } from './contracts'
 
 export const workDate = new Intl.DateTimeFormat('ru-KG', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bishkek',
 })
 
-export function SubmissionReview({ submission }: { submission: Extract<Submission, { status: 'ready' }> }) {
-  const { review, rubricVersion } = submission
+export const criterionLabels: Readonly<Record<string, string>> = {
+  comparison: 'Сравнение долей',
+  experiment: 'Планирование эксперимента',
+  funnel_math: 'Расчёт конверсии воронки',
+  prioritization: 'Приоритизация проблем',
+  hypothesis: 'Формулировка гипотез',
+  validation: 'Планирование проверки гипотез',
+  input_validation: 'Валидация входных данных',
+  free_threshold: 'Обработка граничных условий',
+  weight_pricing: 'Реализация тарифной логики',
+  examples: 'Проверка решения на примерах',
+}
+
+function maxCriterionScore(submission: Submission) {
+  return submission.rubricVersion ? 2 : 5
+}
+
+export function AttemptComparison({ earlier, current }: { earlier: Submission; current: Submission }) {
+  const comparableFormat = earlier.structured && earlier.structured.kind === current.structured?.kind
+  const fields = comparableFormat && earlier.structured && current.structured
+    ? formatFields[earlier.structured.kind].map(({ id, label }) => ({
+      id, label, before: earlier.structured?.fields[id] ?? '', after: current.structured?.fields[id] ?? '',
+    }))
+    : [{ id: 'answer', label: 'Текст ответа', before: earlier.answer, after: current.answer }]
+  const changes = fields.filter(({ before, after }) => before !== after)
+  const oldScores = earlier.status === 'ready' && maxCriterionScore(earlier) === maxCriterionScore(current)
+    ? new Map(earlier.review.criteria.map(({ id, score }) => [id, score]))
+    : new Map<string, number>()
+  const comparable = current.status === 'ready'
+    ? current.review.criteria.filter(({ id }) => oldScores.has(id))
+    : []
+  return <section className="attempt-comparison">
+    <h3>Сравнение с предыдущей попыткой</h3>
+    <p className="muted">Предыдущая отправка · <time dateTime={earlier.submittedAt}>{workDate.format(new Date(earlier.submittedAt))}</time></p>
+    {changes.length ? changes.map(({ id, label, before, after }) => <details className="material" key={id}>
+      <summary>{label}</summary>
+      <div className="comparison-grid">
+        <div><h4>Было</h4><pre>{before || '—'}</pre></div>
+        <div><h4>Стало</h4><pre>{after || '—'}</pre></div>
+      </div>
+    </details>) : <p>Ответ совпадает с предыдущей попыткой.</p>}
+    {comparable.length > 0 && <ul className="attempt-scores">
+      {comparable.map(({ id, score }) => <li key={id}>{criterionLabels[id] ?? id} · {oldScores.get(id)} → {score} из {maxCriterionScore(current)}</li>)}
+    </ul>}
+  </section>
+}
+
+export function SubmissionReview({ submission, previous, example }: {
+  submission: Extract<Submission, { status: 'ready' }>
+  previous?: Submission | null
+  example?: boolean
+}) {
+  const { review } = submission
+  const [target, setTarget] = useState<{ location: EvidenceLocation } | null>(null)
+  const [open, setOpen] = useState(false)
+  const answer = useRef<HTMLDetailsElement>(null)
+  const max = maxCriterionScore(submission)
+  const total = review.criteria.reduce((sum, { score }) => sum + score, 0)
+
+  useEffect(() => {
+    if (!target) return
+    const node = answer.current?.querySelector<HTMLElement>('[data-evidence-target]')
+    node?.focus({ preventScroll: true })
+    node?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+  }, [target])
+
   return <>
-    {rubricVersion && <p><strong>
-      {review.criteria.reduce((total, { score }) => total + score, 0)} из {review.criteria.length * 2} баллов
-    </strong></p>}
-    <ul className="criteria" aria-label="Оценки по критериям">{review.criteria.map(({ id, score, evidence, comment }) =>
-      <li key={id}><strong>{score}/{rubricVersion ? 2 : 5}</strong><div>{comment}{evidence && <blockquote>{evidence}</blockquote>}</div></li>,
-    )}</ul>
-    {review.strength && <p><strong>Сильная сторона.</strong> {review.strength}</p>}
-    <p><strong>Что улучшить.</strong> {review.gap}</p>
-    <p><strong>Следующий шаг.</strong> {review.nextStep}</p>
+    <div className="review-stage">
+      {example && <p className="demo-note">Демонстрационный пример разбора</p>}
+      <p className="review-total"><strong>{total} из {review.criteria.length * max} баллов</strong></p>
+    </div>
+    <ul className="criteria review-stage" aria-label="Оценки по критериям">{review.criteria.map(({ id, score, evidence, location, comment }) => {
+      const field = location && submission.structured?.fields[location.field]
+      const first = !submission.structured && evidence ? submission.answer.indexOf(evidence) : -1
+      const verified = typeof field === 'string' && location && evidence && location.start >= 0 &&
+        location.end <= field.length && field.slice(location.start, location.end) === evidence ? location
+        : evidence && first >= 0 && first === submission.answer.lastIndexOf(evidence)
+          ? { field: '$answer', start: first, end: first + evidence.length } : null
+      return <li key={id}>
+        <strong>{score}/{max}</strong>
+        <div><h3>{criterionLabels[id] ?? id}</h3><p>{comment}</p>
+          {evidence && <blockquote>{evidence}</blockquote>}
+          {verified && <Button type="button" variant="outline" size="sm" onClick={() => {
+            setOpen(true)
+            setTarget({ location: verified })
+          }}>Показать в решении</Button>}
+        </div>
+      </li>
+    })}</ul>
+    <div className="review-stage review-next">
+      {review.strength && <p><strong>Сильная сторона.</strong> {review.strength}</p>}
+      <p><strong>Что улучшить.</strong> {review.gap}</p>
+      <p><strong>Следующий шаг.</strong> {review.nextStep}</p>
+    </div>
+    <details className="material" ref={answer} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>Отправленное решение</summary>
+      {open && <AnswerView snapshot={submission} location={target?.location} />}
+    </details>
+    {previous && <AttemptComparison earlier={previous} current={submission} />}
   </>
 }

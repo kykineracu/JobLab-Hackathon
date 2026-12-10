@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import type { Case, CompanyWork, DraftSave, JobLabReader, Review, StudentProfile, StudentWork, Submission, SubmissionStatus } from './contracts'
+import type { AnswerSnapshot, CaseActivity, CompanyInvitation, Case, CaseProposal, CaseProposalInput, CompanyWork, CompanyWorkspace, DraftSave, Invitation, JobLabReader, Review, StudentProfile, StudentWork, Submission, SubmissionStatus } from './contracts'
 
 type ProfileRole = 'student' | 'company'
 type ProfileFields = { display_name: string; direction: string; open_to_internship: boolean }
@@ -14,6 +14,8 @@ type CaseRow = {
   brief: string
   materials: Case['materials']
   answer_instructions: string
+  expected_result: string | null
+  answer_kind: Case['answerFormat']['kind']
   published_at: string | null
   ai_review_enabled: boolean
 }
@@ -23,6 +25,8 @@ type SubmissionRow = {
   user_id: string
   case_id: string
   answer: string
+  structured: AnswerSnapshot['structured']
+  previous_submission_id: string | null
   submitted_at: string
   status: SubmissionStatus
   review: Review | null
@@ -46,15 +50,25 @@ type Database = {
         referencedColumns: ['id']
       }]>
       companies: ReadTable<{ id: string; name: string }>
+      company_members: ReadTable<{ user_id: string; company_id: string }>
       profiles: Omit<ReadTable<{ id: string; role: ProfileRole } & ProfileFields>, 'Update'> & { Update: ProfileFields }
-      drafts: ReadTable<{ id: string; student_id: string; case_id: string; answer: string; updated_at: string; version: number }>
+      drafts: ReadTable<{ id: string; student_id: string; case_id: string; answer: string; updated_at: string; version: number; structured: AnswerSnapshot['structured']; previous_submission_id: string | null }>
       submissions: ReadTable<SubmissionRow>
     }
     Views: Record<never, never>
     Functions: {
-      save_draft: {
-        Args: { p_case_id: string; p_answer: string; p_expected_user_id: string; p_version: number | null }
+      save_draft_snapshot: {
+        Args: { p_case_id: string; p_answer: string; p_expected_user_id: string; p_version: number | null; p_structured: AnswerSnapshot['structured']; p_previous_submission_id: string | null }
         Returns: DraftSave
+      }
+      submit_answer_snapshot: {
+        Args: { p_case_id: string; p_answer: string; p_expected_user_id: string; p_request_id: string;
+          p_structured: AnswerSnapshot['structured']; p_previous_submission_id: string | null; p_draft_version: number | null }
+        Returns: string
+      }
+      case_activity: {
+        Args: { p_expected_user_id: string }
+        Returns: CaseActivity[]
       }
       submit_answer: {
         Args: { p_case_id: string; p_answer: string; p_expected_user_id: string; p_request_id: string }
@@ -67,6 +81,30 @@ type Database = {
       company_portfolio: {
         Args: { p_expected_user_id: string }
         Returns: CompanyWork[]
+      }
+      company_workspace: {
+        Args: { p_expected_user_id: string }
+        Returns: CompanyWorkspace[]
+      }
+      propose_case: {
+        Args: { p_expected_user_id: string; p_company_id: string; p_title: string; p_role: string; p_brief: string; p_materials: string }
+        Returns: CaseProposal
+      }
+      send_work_invitation_kind: {
+        Args: { p_expected_user_id: string; p_company_id: string; p_portfolio_item_id: string; p_kind: Invitation['kind'] }
+        Returns: string
+      }
+      company_invitations: {
+        Args: { p_expected_user_id: string }
+        Returns: CompanyInvitation[]
+      }
+      respond_work_invitation: {
+        Args: { p_expected_user_id: string; p_invitation_id: string; p_status: 'accepted' | 'declined' }
+        Returns: 'accepted' | 'declined'
+      }
+      student_invitations: {
+        Args: { p_expected_user_id: string }
+        Returns: Invitation[]
       }
       set_portfolio_sharing: {
         Args: { p_expected_user_id: string; p_submission_id: string; p_company_id: string; p_shared: boolean }
@@ -98,17 +136,17 @@ export function getSupabaseConnection() {
 
 export type JobLabSupabase = ReturnType<typeof createClient<Database>>
 
-const catalogColumns = 'id, slug, title, role, duration_minutes, brief, companies!inner(name)'
-const caseColumns = `${catalogColumns}, materials, answer_instructions, ai_review_enabled` as const
-const submissionColumns = 'id, case_id, answer, submitted_at, status, review, rubric_version'
+const catalogColumns = 'id, slug, title, role, duration_minutes, brief, expected_result, companies!inner(name)'
+const caseColumns = `${catalogColumns}, materials, answer_instructions, answer_kind, ai_review_enabled` as const
+const submissionColumns = 'id, case_id, answer, submitted_at, status, review, rubric_version, structured, previous_submission_id'
 const profileColumns = 'display_name, direction, open_to_internship'
 
 function mapProfile(row: ProfileFields): StudentProfile {
   return { displayName: row.display_name, direction: row.direction, openToInternship: row.open_to_internship }
 }
 
-type CatalogCase = Pick<Case, 'id' | 'slug' | 'title' | 'companyName' | 'role' | 'durationMinutes' | 'brief'>
-type CatalogRow = Omit<CaseRow, 'company_id' | 'published_at' | 'materials' | 'answer_instructions' | 'ai_review_enabled'> & { companies: { name: string } }
+type CatalogCase = Pick<Case, 'id' | 'slug' | 'title' | 'companyName' | 'role' | 'durationMinutes' | 'brief' | 'expectedResult'>
+type CatalogRow = Omit<CaseRow, 'company_id' | 'published_at' | 'materials' | 'answer_instructions' | 'answer_kind' | 'ai_review_enabled'> & { companies: { name: string } }
 
 function mapCatalogCase(row: CatalogRow): CatalogCase {
   return {
@@ -119,11 +157,12 @@ function mapCatalogCase(row: CatalogRow): CatalogCase {
     role: row.role,
     durationMinutes: row.duration_minutes,
     brief: row.brief,
+    expectedResult: row.expected_result ?? undefined,
   }
 }
 
-function mapSubmission(row: Pick<SubmissionRow, 'id' | 'case_id' | 'answer' | 'submitted_at' | 'status' | 'review' | 'rubric_version'>): Submission {
-  const submission = { id: row.id, caseId: row.case_id, answer: row.answer, submittedAt: row.submitted_at, rubricVersion: row.rubric_version }
+function mapSubmission(row: Pick<SubmissionRow, 'id' | 'case_id' | 'answer' | 'submitted_at' | 'status' | 'review' | 'rubric_version' | 'structured' | 'previous_submission_id'>): Submission {
+  const submission = { id: row.id, caseId: row.case_id, answer: row.answer, submittedAt: row.submitted_at, rubricVersion: row.rubric_version, structured: row.structured, previousSubmissionId: row.previous_submission_id }
   if (row.status !== 'ready') return { ...submission, status: row.status, review: null }
   if (!row.review) throw new Error('Ready submission is missing its review')
   return { ...submission, status: row.status, review: row.review }
@@ -154,13 +193,18 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
         ...mapCatalogCase(data),
         materials: data.materials,
         aiReviewEnabled: data.ai_review_enabled,
-        answerFormat: { kind: 'text', instructions: data.answer_instructions },
+        answerFormat: { kind: data.answer_kind, instructions: data.answer_instructions },
       } : null
     },
     async getProfileRole() {
       if (!userId) return null
       const { data, error } = await client.from('profiles').select('role').eq('id', userId).single()
       if (error) throw error
+      if (data.role === 'company') {
+        const membership = await client.from('company_members').select('company_id').eq('user_id', userId).limit(1).maybeSingle()
+        if (membership.error) throw membership.error
+        if (!membership.data) return null
+      }
       return data.role
     },
     async getStudentProfile() {
@@ -190,6 +234,36 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
       if (error) throw error
       return data
     },
+    async listCompanyWorkspaces() {
+      if (!userId) return []
+      const { data, error } = await client.rpc('company_workspace', { p_expected_user_id: userId })
+      if (error) throw error
+      return data
+    },
+    async proposeCase(companyId, proposal) {
+      if (!userId) throw new Error('A company session is required')
+      const { data, error } = await client.rpc('propose_case', {
+        p_expected_user_id: userId,
+        p_company_id: companyId,
+        p_title: proposal.title,
+        p_role: proposal.role,
+        p_brief: proposal.brief,
+        p_materials: proposal.materials,
+      })
+      if (error) throw error
+      return data
+    },
+    async sendWorkInvitation(work, kind) {
+      if (!userId) throw new Error('A company session is required')
+      const { data, error } = await client.rpc('send_work_invitation_kind', {
+        p_expected_user_id: userId,
+        p_company_id: work.companyId,
+        p_portfolio_item_id: work.portfolioItemId,
+        p_kind: kind,
+      })
+      if (error) throw error
+      return data
+    },
     async setPortfolioSharing(work: Pick<StudentWork, 'submissionId' | 'companyId'>, shared: boolean) {
       if (!userId) throw new Error('A student session is required')
       const { error } = await client.rpc('set_portfolio_sharing', {
@@ -203,35 +277,46 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
     async getDraft(caseId) {
       if (!userId) return null
       const { data, error } = await client.from('drafts')
-        .select('case_id, answer, updated_at, version').eq('student_id', userId).eq('case_id', caseId).maybeSingle()
+        .select('case_id, answer, updated_at, version, structured, previous_submission_id').eq('student_id', userId).eq('case_id', caseId).maybeSingle()
       if (error) throw error
-      return data ? { caseId: data.case_id, answer: data.answer, updatedAt: data.updated_at, version: data.version } : null
+      return data ? { caseId: data.case_id, answer: data.answer, updatedAt: data.updated_at, version: data.version, structured: data.structured, previousSubmissionId: data.previous_submission_id } : null
     },
-    async saveDraft(caseId, answer, version) {
+    async saveDraft(caseId, snapshot, version) {
       if (!userId) throw new Error('A student session is required')
-      const { data, error } = await client.rpc('save_draft', {
+      const { data, error } = await client.rpc('save_draft_snapshot', {
         p_case_id: caseId,
-        p_answer: answer,
+        p_answer: snapshot.answer,
         p_expected_user_id: userId,
         p_version: version,
+        p_structured: snapshot.structured ?? null,
+        p_previous_submission_id: snapshot.previousSubmissionId ?? null,
       })
       if (error) throw error
       return data
     },
-    async submitAnswer(caseId, answer, requestId) {
+    async submitAnswer(caseId, snapshot, requestId, draftVersion) {
       if (!userId) throw new Error('A student session is required')
-      const { data, error } = await client.rpc('submit_answer', {
-        p_case_id: caseId,
-        p_answer: answer,
-        p_expected_user_id: userId,
-        p_request_id: requestId,
-      })
+      const args = { p_case_id: caseId, p_answer: snapshot.answer, p_expected_user_id: userId, p_request_id: requestId }
+      const { data, error } = draftVersion === undefined
+        ? await client.rpc('submit_answer', args)
+        : await client.rpc('submit_answer_snapshot', {
+          ...args,
+          p_structured: snapshot.structured ?? null,
+          p_previous_submission_id: snapshot.previousSubmissionId ?? null,
+          p_draft_version: draftVersion,
+        })
+      if (error) throw error
+      return data
+    },
+    async listCaseActivity() {
+      if (!userId) return []
+      const { data, error } = await client.rpc('case_activity', { p_expected_user_id: userId })
       if (error) throw error
       return data
     },
     async requestReview(submissionId) {
       if (!userId) throw new Error('A student session is required')
-      const { error } = await client.functions.invoke('review-submission', { body: { submissionId } })
+      const { error } = await client.functions.invoke('review-submission', { body: { submission_id: submissionId } })
       if (error) throw error
     },
     async getSubmission(submissionId) {
@@ -253,7 +338,26 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
       const [work] = await listStudentWorks(submissionId)
       return work?.portfolioItem ?? null
     },
-    async listInvitations() { return [] },
+    async listCompanyInvitations() {
+      if (!userId) return []
+      const { data, error } = await client.rpc('company_invitations', { p_expected_user_id: userId })
+      if (error) throw error
+      return data
+    },
+    async respondToInvitation(invitationId, status) {
+      if (!userId) throw new Error('A student session is required')
+      const { data, error } = await client.rpc('respond_work_invitation', {
+        p_expected_user_id: userId, p_invitation_id: invitationId, p_status: status,
+      })
+      if (error) throw error
+      return data
+    },
+    async listInvitations() {
+      if (!userId) return []
+      const { data, error } = await client.rpc('student_invitations', { p_expected_user_id: userId })
+      if (error) throw error
+      return data
+    },
   } satisfies JobLabReader & {
     userId: string | null
     listCases(): Promise<CatalogCase[]>
@@ -262,9 +366,15 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
     saveStudentProfile(profile: StudentProfile): Promise<StudentProfile>
     listStudentWorks(submissionId?: string): Promise<StudentWork[]>
     listCompanyWorks(): Promise<CompanyWork[]>
+    listCompanyWorkspaces(): Promise<CompanyWorkspace[]>
+    proposeCase(companyId: string, proposal: CaseProposalInput): Promise<CaseProposal>
+    listCompanyInvitations(): Promise<CompanyInvitation[]>
+    respondToInvitation(invitationId: string, status: 'accepted' | 'declined'): Promise<'accepted' | 'declined'>
+    sendWorkInvitation(work: Pick<CompanyWork, 'companyId' | 'portfolioItemId'>, kind: Invitation['kind']): Promise<string>
     setPortfolioSharing(work: Pick<StudentWork, 'submissionId' | 'companyId'>, shared: boolean): Promise<void>
-    saveDraft(caseId: string, answer: string, version: number | null): Promise<DraftSave>
-    submitAnswer(caseId: string, answer: string, requestId: string): Promise<string>
+    listCaseActivity(): Promise<CaseActivity[]>
+    saveDraft(caseId: string, snapshot: AnswerSnapshot, version: number | null): Promise<DraftSave>
+    submitAnswer(caseId: string, snapshot: AnswerSnapshot, requestId: string, draftVersion?: number | null): Promise<string>
     requestReview(submissionId: string): Promise<void>
     getLatestSubmission(caseId: string): Promise<Submission | null>
   }
