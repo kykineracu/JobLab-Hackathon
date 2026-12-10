@@ -1,8 +1,10 @@
-import '@fontsource-variable/golos-text'
+import '@fontsource-variable/manrope'
+import '@fontsource-variable/onest'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { PilotApp } from './PilotApp'
 import { getSupabaseConnection } from './supabase'
+import { animateButtonClick } from './button-glass'
 import './styles.css'
 
 const container = document.getElementById('root')
@@ -10,6 +12,9 @@ if (!container) throw new Error('Missing JobLab root element')
 
 const connection = getSupabaseConnection()
 const root = createRoot(container)
+
+document.addEventListener('click', animateButtonClick, { capture: true })
+import.meta.hot?.dispose(() => document.removeEventListener('click', animateButtonClick, true))
 
 if (connection.mode === 'supabase') {
   root.render(<PilotApp client={connection.client} />)

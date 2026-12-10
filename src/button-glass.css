@@ -1,0 +1,129 @@
+:is(a, button):is([data-variant="default"], [data-variant="outline"], [data-variant="secondary"], .case-action, .catalog-filter) {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  --press-glint: rgb(255 255 255 / .86);
+}
+
+:is(a, button):is([data-variant="outline"], [data-variant="secondary"], .catalog-filter) {
+  --press-glint: rgb(90 128 192 / .48);
+}
+
+:is(a, button)[data-glass-sweep]::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(112deg, transparent 22%, var(--press-glint) 50%, transparent 78%);
+  animation: glass-sweep 580ms cubic-bezier(.18, .55, .33, 1) both;
+}
+
+@keyframes glass-sweep {
+  0% { opacity: .12; transform: translateX(-68%); }
+  30% { opacity: .95; }
+  65% { opacity: .66; }
+  100% { opacity: 0; transform: translateX(108%); }
+}
+
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  :is(a, button)[data-glass-sweep]::after { content: none; animation: none; }
+}
+
+/* Keep the sheen behind the label so the text stays readable. */
+:is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard [data-variant="default"], [data-glass-tone="prominent"]) {
+  --press-glint: rgb(204 233 255 / .40);
+  border: 1px solid rgb(114 166 215 / .40);
+  border-radius: 999px;
+  background-color: var(--primary-deep);
+  background-image:
+    linear-gradient(180deg, rgb(210 235 255 / .21) 0%, transparent 48%),
+    linear-gradient(0deg, rgb(1 15 37 / .27) 0%, transparent 65%);
+  box-shadow:
+    inset 0 1px 0 rgb(229 243 255 / .36),
+    inset 0 -1px 1px rgb(1 15 37 / .34),
+    0 3px 7px rgb(19 48 85 / .16);
+  color: var(--primary-foreground);
+  text-shadow: 0 1px 2px rgb(7 25 54 / .46);
+}
+
+:is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard [data-variant="default"], [data-glass-tone="prominent"]):hover {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+:is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard [data-variant="default"], [data-glass-tone="prominent"])::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(112deg, transparent 24%, rgb(145 206 252 / .18) 40%, rgb(221 243 255 / .36) 49%, rgb(153 199 246 / .20) 57%, transparent 74%);
+}
+
+@media (hover: hover) {
+  :is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard [data-variant="default"], [data-glass-tone="prominent"]):not(:disabled):hover::before {
+    animation: glass-reflection 880ms cubic-bezier(.2, .65, .35, 1) both;
+  }
+}
+
+:is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard [data-variant="default"], [data-glass-tone="prominent"]):focus-visible::before {
+  animation: glass-reflection 880ms cubic-bezier(.2, .65, .35, 1) both;
+}
+
+@keyframes glass-reflection {
+  0% { opacity: 0; transform: translateX(-90%); }
+  19% { opacity: 1; }
+  57% { opacity: .92; }
+  100% { opacity: 0; transform: translateX(105%); }
+}
+
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  :is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard [data-variant="default"], [data-glass-tone="prominent"])::before { content: none; animation: none !important; }
+}
+
+@media (forced-colors: active) {
+  :is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard [data-variant="default"], [data-glass-tone="prominent"]) {
+    background-image: none;
+    box-shadow: none;
+    text-shadow: none;
+  }
+}
+
+:is(a, button)[data-glass-tone="soft"] { --press-glint: rgb(111 149 203 / .28); }
+
+:where([data-glass-tone="soft"], [data-glass-tone="selection"]) {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+}
+
+:where([data-glass-tone="soft"], [data-glass-tone="selection"])::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(110deg, transparent 32%, rgb(142 179 227 / .11) 44%, rgb(215 236 255 / .35) 50%, rgb(142 179 227 / .11) 56%, transparent 68%);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  [data-glass-tone="soft"]:not(:disabled):hover::before {
+    animation: glass-reflection 640ms ease-out both;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  [data-glass-tone="soft"]:focus-visible::before {
+    animation: glass-reflection 640ms ease-out both;
+  }
+
+  [data-glass-tone="selection"]:is([data-state="active"], [data-state="on"]):focus::before {
+    animation: glass-reflection 440ms ease-out both;
+  }
+}

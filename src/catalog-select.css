@@ -1,0 +1,23 @@
+.catalog-filter { display: inline-flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 224px; max-width: 100%; min-height: var(--target); border: 1px solid var(--input); border-radius: 999px; padding: var(--space-2) var(--space-4); font-size: var(--text-ui); font-weight: 400; background: var(--card); color: var(--foreground); }
+.catalog-filter > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.catalog-filter > svg { flex-shrink: 0; color: var(--muted-foreground); transition: rotate var(--motion-ui, 200ms) var(--motion-ease, ease-out); }
+.catalog-filter:hover, .catalog-filter[data-state="open"] { background: var(--muted); }
+.catalog-filter[data-state="open"] > svg { rotate: 180deg; }
+.filter-menu { z-index: 80; box-sizing: border-box; min-width: var(--radix-select-trigger-width); max-width: min(420px, calc(100vw - 24px)); max-height: min(360px, var(--radix-select-content-available-height)); overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); color: var(--foreground); box-shadow: 0 8px 22px #20304718; }
+.filter-menu[data-state="open"] { animation: filter-menu-in var(--motion-ui, 200ms) var(--motion-ease, ease-out) both; }
+.filter-options { padding: var(--space-1); }
+.filter-option { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--target); padding: var(--space-2) var(--space-3); border-radius: var(--radius-lg); outline: none; font-size: var(--text-ui); cursor: pointer; }
+.filter-option[data-state="checked"] { font-weight: 600; }
+.filter-option[data-highlighted] { background: var(--muted); }
+.filter-option svg { color: var(--muted-foreground); }
+.filter-scroll { display: grid; place-items: center; height: 24px; background: var(--card); color: var(--muted-foreground); }
+
+@keyframes filter-menu-in {
+  from { opacity: .55; translate: 0 6px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .filter-menu[data-state="open"] { animation: none; }
+  .catalog-filter > svg { transition: none; }
+}

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { BookOpen, Building2, ClipboardList, Files, RefreshCw, Send } from 'lucide-react'
 import { Button } from './components/ui/button'
 import { Card } from './components/ui/card'
+import { CatalogSelect } from './components/ui/catalog-select'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from './components/ui/dialog'
 import { Skeleton } from './components/ui/skeleton'
 import { Textarea } from './components/ui/textarea'
@@ -334,15 +336,18 @@ function CaseProposalForm({ companyId, source, onSubmitted }: {
     }
   }
 
-  return <Card className="panel">
-    <h2>Предложить кейс</h2>
+  return <Card className="panel company-proposal">
+    <div className="company-panel-heading">
+      <span className="case-icon"><ClipboardList size={20} aria-hidden="true" /></span>
+      <h2>Предложить кейс</h2>
+    </div>
     <form className="profile-form" onSubmit={propose} aria-busy={busy}>
       <label>Название<input name="title" required maxLength={160} readOnly={busy} /></label>
       <label>Роль<input name="role" required maxLength={100} readOnly={busy} /></label>
       <label>Описание<Textarea name="brief" required maxLength={6000} readOnly={busy} /></label>
       <label>Материалы<Textarea name="materials" maxLength={12000} readOnly={busy} aria-describedby="proposal-materials-help" /></label>
       <p className="muted" id="proposal-materials-help">Вставьте текст или ссылки на материалы, если они есть.</p>
-      <div className="answer-actions"><Button type="submit" disabled={busy}>{busy ? 'Отправляем…' : 'Отправить на проверку'}</Button></div>
+      <div className="answer-actions"><Button type="submit" data-glass-tone="prominent" disabled={busy}>{busy ? 'Отправляем…' : 'Отправить на проверку'}</Button></div>
       {status === 'sent' && <p role="status">Кейс отправлен на проверку.</p>}
       {status === 'invalid' && <p role="alert">Заполните название, роль и описание.</p>}
       {status === 'error' && <p role="alert">Не удалось отправить кейс. Попробуйте ещё раз.</p>}
@@ -425,24 +430,39 @@ export function CompanyPortfolio({ source }: { source: JobLabSource }) {
     '7a010000-0000-4000-8000-000000000003',
   ].includes(company.id)
 
-  return <>
-    <div className="intro"><h1>Кабинет компании</h1>
-      {company && data?.companies.length === 1 && <p>{company.name}</p>}
-      {trainingCompany && <p className="demo-note">Тестовая компания</p>}
-    </div>
+  return <div className="company-dashboard">
+    <header className="company-overview">
+      <div className="company-overview-title">
+        <span className="case-icon company-mark"><Building2 size={24} aria-hidden="true" /></span>
+        <div>
+          <h1>Кабинет компании</h1>
+          {company && <div className="company-name">
+            <p>{company.name}</p>
+            {trainingCompany && <span>Тестовая компания</span>}
+          </div>}
+        </div>
+      </div>
+      {company && <dl className="company-metrics">
+        <div><BookOpen size={18} aria-hidden="true" /><dt>Опубликованные кейсы</dt><dd>{company.cases.length}</dd></div>
+        <div><Files size={18} aria-hidden="true" /><dt>Открытые работы</dt><dd>{companyWorks.length}</dd></div>
+        <div><Send size={18} aria-hidden="true" /><dt>Приглашения</dt><dd>{invitations.length}</dd></div>
+      </dl>}
+    </header>
     {error ? <p role="alert">Не удалось загрузить кабинет. <Button variant="outline" onClick={() => setRevision((value) => value + 1)}>Повторить</Button></p>
       : !data ? <PortfolioLoading />
         : !company ? <p>У этого аккаунта нет доступа к кабинету компании.</p>
-          : <div className="portfolio-layout">
+          : <div className="portfolio-layout company-columns">
             <div className="portfolio-stack">
               {data.companies.length > 1 && <Card className="panel profile-form">
-                <label>Компания<select value={company.id} onChange={(event) => setCompanyId(event.target.value)}>
-                  {data.companies.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
-                </select></label>
+                <CatalogSelect label="Компания" value={company.id}
+                  options={data.companies.map(({ id, name }) => ({ value: id, label: name }))}
+                  onChange={setCompanyId} />
               </Card>}
               <CaseProposalForm key={company.id} companyId={company.id} source={source} onSubmitted={() => setRevision((value) => value + 1)} />
               <Card className="panel">
-                <h2>Приглашения</h2>
+                <div className="company-panel-heading">
+                  <span className="case-icon"><Send size={18} aria-hidden="true" /></span><h2>Приглашения</h2>
+                </div>
                 {invitations.length === 0 ? <p className="muted">Приглашений пока нет.</p>
                   : <ul className="portfolio-stack">{invitations.map((invitation) => <li key={invitation.id} className="material">
                     <strong>{invitationTitle[invitation.kind]}</strong>
@@ -450,7 +470,9 @@ export function CompanyPortfolio({ source }: { source: JobLabSource }) {
                   </li>)}</ul>}
               </Card>
               <Card className="panel">
-                <h2>Предложения</h2>
+                <div className="company-panel-heading">
+                  <span className="case-icon"><ClipboardList size={18} aria-hidden="true" /></span><h2>Предложения</h2>
+                </div>
                 {company.proposals.length === 0 ? <p className="muted">Предложений пока нет.</p>
                   : <ul className="portfolio-stack">{company.proposals.map((proposal) => <li key={proposal.id}>
                     <strong>{proposal.title}</strong><br /><span className="muted">{proposal.status === 'published' ? 'Опубликован' : 'На проверке'}</span>
@@ -458,22 +480,26 @@ export function CompanyPortfolio({ source }: { source: JobLabSource }) {
               </Card>
             </div>
             <section className="portfolio-stack" aria-labelledby="company-published-cases">
-              <div className="section-heading">
+              <div className="section-heading company-cases-heading">
                 <h2 id="company-published-cases">Опубликованные кейсы</h2>
-                <Tooltip><TooltipTrigger asChild><Button variant="outline" onClick={() => setRevision((value) => value + 1)}>Обновить</Button></TooltipTrigger>
+                <Tooltip><TooltipTrigger asChild><Button variant="outline" onClick={() => setRevision((value) => value + 1)}><RefreshCw aria-hidden="true" /> Обновить</Button></TooltipTrigger>
                   <TooltipContent>Проверить доступ и ответы на приглашения</TooltipContent>
                 </Tooltip>
               </div>
               {company.cases.length === 0 && <Card className="panel"><p>У компании пока нет опубликованных кейсов.</p></Card>}
               {company.cases.map((item) => {
                 const works = companyWorks.filter((work) => work.caseId === item.id)
-                return <section className="portfolio-stack" key={item.id}>
-                  <header><h3>{item.title}</h3><p className="muted">{item.role}</p></header>
-                  {works.length === 0 ? <Card className="panel"><p>Студенты пока не поделились работами по этому кейсу.</p></Card>
+                return <Card className="panel company-case" key={item.id}>
+                  <div className="company-case-heading">
+                    <span className="case-icon"><BookOpen size={20} aria-hidden="true" /></span>
+                    <div><p className="company-case-role">{item.role}</p><h3>{item.title}</h3></div>
+                  </div>
+                  <div className="company-case-meta"><Files size={16} aria-hidden="true" /><span>Открытые работы</span><strong>{works.length}</strong></div>
+                  {works.length === 0 ? <p className="muted">Студенты пока не поделились работами по этому кейсу.</p>
                     : works.map((work) => <CompanyWorkCard key={work.portfolioItemId} work={work} source={source} onInvite={() => setRevision((value) => value + 1)} />)}
-                </section>
+                </Card>
               })}
             </section>
           </div>}
-  </>
+  </div>
 }

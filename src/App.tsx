@@ -1,7 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, BarChart3, BriefcaseBusiness, Check, Clock3, FileText, Grid2X2, Layers3, Megaphone, Search, SlidersHorizontal, UserRound } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, BarChart3, BriefcaseBusiness, Check, Clock3, Code2, FileText, Grid2X2, Layers3, List, Megaphone, Search, SlidersHorizontal, UserRound } from 'lucide-react'
+import { ToggleGroup } from 'radix-ui'
 import { Button } from '@/components/ui/button'
+import { CatalogSelect } from '@/components/ui/catalog-select'
 import { Card } from '@/components/ui/card'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Progress } from '@/components/ui/progress'
@@ -23,12 +25,18 @@ import { CompanyPortfolio, PortfolioReview, ReadyWorkSharing, StudentPortfolio }
 import { AttemptComparison, SubmissionReview, workDate as date } from './SubmissionReview'
 import type { JobLabSource } from './supabase'
 import { useCaseAnswer } from './use-case-answer'
+import { useCatalogMotion } from './use-catalog-motion'
 import { loadWorkspace, type Workspace } from './workspace'
 import { caseLink, catalogLink, companyWorksLink, profileLink } from './urls'
 
 const CaseFunnel = lazy(() => import('./components/cases/Funnel').then(({ CaseFunnel }) => ({ default: CaseFunnel })))
 
-const icons = [BarChart3, Layers3, Megaphone]
+function rolePresentation(role: string) {
+  if (/разработ|javascript/i.test(role)) return { Icon: Code2, cover: 'code' }
+  if (/маркет/i.test(role)) return { Icon: Megaphone, cover: 'marketing' }
+  if (/дизайн/i.test(role)) return { Icon: Layers3, cover: 'design' }
+  return { Icon: BarChart3, cover: 'analytics' }
+}
 const statuses = { ready: 'Разбор готов', pending: 'В очереди', processing: 'Идёт разбор', failed: 'Разбор завершился ошибкой' }
 
 export type DraftAccess = 'demo' | 'guest' | 'loading' | 'student' | 'company' | 'unassigned' | 'error'
@@ -70,6 +78,11 @@ function Catalog({ source, query, setQuery, student }: {
   const [activity, setActivity] = useState<CaseActivity[] | 'error'>(() => source ? [] : listDemoActivity(demoCases))
   const [role, setRole] = useState('all')
   const [filter, setFilter] = useState<CatalogState>('all')
+  const [company, setCompany] = useState('')
+  const [view, setView] = useState('grid')
+  const mobile = useSyncExternalStore(subscribeToLayout, isMobileLayout)
+  const results = useRef<HTMLDivElement>(null)
+  const casesHeading = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {
     if (!source) return
@@ -81,11 +94,9 @@ function Catalog({ source, query, setQuery, student }: {
     return () => { active = false }
   }, [source, student])
 
-  if (catalog === null) return <Loading label="Загружаем каталог" />
-  if (catalog === 'error') return <p role="alert">Не удалось загрузить каталог. Обновите страницу.</p>
-
+  const cases = Array.isArray(catalog) ? catalog : []
   const byCase = new Map((activity === 'error' ? [] : activity).map((item) => [item.caseId, item]))
-  const entries = catalog.map((item) => {
+  const entries = cases.map((item) => {
     const activity = byCase.get(item.id)
     const local = student || !source
       ? readStored<AnswerSnapshot & { updatedAt?: string }>(demoDraftKey(item.id) + ':' + (source?.userId ?? 'demo'), 'sessionStorage')
@@ -100,79 +111,103 @@ function Catalog({ source, query, setQuery, student }: {
     .sort((left, right) => (right.draft?.updatedAt ?? '').localeCompare(left.draft?.updatedAt ?? ''))[0]
   const complete = entries.filter(({ item }) => byCase.get(item.id)?.completed).length
   const key = query.trim().toLocaleLowerCase('ru')
-  const roles = [...new Set(catalog.map((item) => item.role))]
+  const roles = [...new Set(cases.map((item) => item.role))]
+  const companies = [...new Set(cases.map((item) => item.companyName))]
   const shown = entries.filter(({ item, state }) => (role === 'all' || item.role === role) &&
-    (filter === 'all' || filter === state) &&
+    (!company || item.companyName === company) && (filter === 'all' || filter === state) &&
     [item.title, item.companyName, item.role, item.brief].some((value) => value.toLocaleLowerCase('ru').includes(key)))
-  function reset() { setRole('all'); setFilter('all'); setQuery('') }
 
-  const filters = <div className="catalog-filters">
-    <label>Роль<select aria-label="Роль" value={role} onChange={(event) => setRole(event.target.value)}>
-      <option value="all">Все роли</option>
-      {roles.map((value) => <option key={value}>{value}</option>)}
-    </select></label>
-    <label>Статус<select aria-label="Статус" value={filter} onChange={(event) => setFilter(event.target.value as CatalogState)}>
-      {Object.entries(practiceStates).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-    </select></label>
-    {(role !== 'all' || filter !== 'all' || query) && <Button type="button" variant="outline" onClick={reset}>Сбросить фильтры</Button>}
+  const layoutKey = (mobile ? 'mobile' : view) + ':' + shown.map(({ item }) => item.id).join(',')
+  useCatalogMotion(results, layoutKey, Array.isArray(catalog))
+
+  if (catalog === null) return <Loading label="Загружаем каталог" />
+  if (catalog === 'error') return <p role="alert">Не удалось загрузить каталог. Обновите страницу.</p>
+
+  function reset() { setRole('all'); setCompany(''); setFilter('all'); setQuery('') }
+
+  const filters = <div className="catalog-filters" role="group" aria-label="Фильтры каталога">
+    <SlidersHorizontal className="filters-mark" size={18} aria-hidden="true" />
+    <CatalogSelect label="Все роли" value={role} options={[{ value: 'all', label: 'Все роли' }, ...roles.map((value) => ({ value, label: value }))]} onChange={setRole} />
+    <CatalogSelect label="Все источники" value={company ? 'source:' + company : 'all'} options={[{ value: 'all', label: 'Все источники' }, ...companies.map((label) => ({ value: 'source:' + label, label }))]} onChange={(value) => setCompany(value === 'all' ? '' : value.slice('source:'.length))} />
+    {(student || !source) && <CatalogSelect label="Все статусы" value={filter}
+      options={(Object.keys(practiceStates) as CatalogState[]).map((value) => ({ value, label: practiceStates[value] }))} onChange={setFilter} />}
+    {(role !== 'all' || company || filter !== 'all' || query) && <Button type="button" variant="ghost" onClick={reset}>Сбросить</Button>}
   </div>
 
   return <div className="catalog-page">
-    <div className="intro catalog-intro"><div>
-      <h1>Каталог кейсов</h1>
-      <p>Попробуйте профессию на практических задачах.</p>
-    </div>{(student || !source) && catalog.length > 0 && activity !== 'error' &&
-      <div className="catalog-progress">
+    <div className="intro catalog-intro">
+      <div>
+        <h1>Каталог кейсов</h1>
+        <p>Задачи компаний и учебные кейсы для первых работ в портфолио.</p>
+        {!mobile && catalog.length > 0 && filters}
+      </div>
+      {(student || !source) && catalog.length > 0 && activity !== 'error' && <div className="catalog-progress">
         <span>С разбором <strong>{complete} из {catalog.length}</strong></span>
         <Progress value={complete} max={catalog.length} aria-label="Кейсы с готовым разбором" />
       </div>}
     </div>
     {activity === 'error' && <p role="alert">Не удалось загрузить ваш прогресс. Обновите страницу.</p>}
+    {mobile && !recent && catalog.length > 0 && !key && <section className="practice-banner" aria-labelledby="practice-heading">
+      <div className="practice-banner-content">
+        <h2 id="practice-heading">Попробуйте себя в новой роли</h2>
+        <Button type="button" onClick={() => casesHeading.current?.focus()}>К списку кейсов <ArrowDown /></Button>
+      </div>
+      <img src={import.meta.env.BASE_URL + 'images/practice-desk.webp'} alt="" width="920" height="613" />
+    </section>}
     {recent && <section className="featured">
       <div><p className="context"><FileText size={16} aria-hidden="true" /> Продолжить работу</p>
         <h2>{recent.item.title}</h2>
-        <Button asChild className="resume"><a href={caseLink(recent.item.slug)}>Продолжить <ArrowRight /></a></Button>
+        <Button asChild className="resume" data-glass-tone="soft"><a href={caseLink(recent.item.slug)}>Продолжить <ArrowRight /></a></Button>
       </div>
       <div className="featured-art" aria-hidden="true"><span /><span /><span /><span /><span /><span /></div>
     </section>}
-    <div className="catalog-layout">
-      <aside className="catalog-aside desktop-filters" aria-label="Фильтры каталога">
-        <Card className="panel"><h2>Фильтры</h2>{filters}</Card>
-      </aside>
-      <section className="cases-section" aria-labelledby="cases-heading">
-        <div className="section-heading">
-          <h2 id="cases-heading">Кейсы для практики</h2>
+    <section className="cases-section" aria-labelledby="cases-heading">
+      <div className="section-heading">
+        <h2 id="cases-heading" ref={casesHeading} tabIndex={-1}>Кейсы для практики</h2>
+        <div className="catalog-view">
           <span className="muted" aria-live="polite">Найдено: {shown.length}</span>
-          <div className="mobile-filters">
-            <Sheet>
-              <SheetTrigger asChild><Button variant="outline"><SlidersHorizontal aria-hidden="true" />Фильтры</Button></SheetTrigger>
-              <SheetContent className="filter-sheet">
-                <SheetTitle>Фильтры каталога</SheetTitle>
-                <SheetDescription>Выберите роль и статус работы.</SheetDescription>
-                {filters}
-                <SheetClose asChild><Button>Показать кейсы</Button></SheetClose>
-              </SheetContent>
-            </Sheet>
-          </div>
+          {!mobile && shown.length > 0 && <ToggleGroup.Root className="view-toggle" type="single" value={view}
+            onValueChange={(value) => { if (value) setView(value) }} aria-label="Вид каталога">
+            <ToggleGroup.Item data-glass-tone="selection" value="grid" aria-label="Сетка"><Grid2X2 size={18} aria-hidden="true" /></ToggleGroup.Item>
+            <ToggleGroup.Item data-glass-tone="selection" value="list" aria-label="Список"><List size={20} aria-hidden="true" /></ToggleGroup.Item>
+          </ToggleGroup.Root>}
         </div>
-        {shown.length ? <div className="case-grid">{shown.map(({ item, state, submission }, index) => {
-          const Icon = icons[catalog.indexOf(item) % icons.length]
-          const action = state === 'draft' ? 'Продолжить' : submission ? 'Открыть разбор' : 'Начать'
-          return <Card key={item.id} className="case-card" style={{ animationDelay: Math.min(index, 6) * 25 + 'ms' }}>
-            <div className="case-caption"><span className="case-icon"><Icon size={22} aria-hidden="true" /></span><span>{item.role}</span></div>
+        <div className="mobile-filters">
+          <Sheet>
+            <SheetTrigger asChild><Button variant="outline"><SlidersHorizontal aria-hidden="true" />Фильтры</Button></SheetTrigger>
+            <SheetContent className="filter-sheet">
+              <SheetTitle>Фильтры каталога</SheetTitle>
+              <SheetDescription>Выберите параметры поиска.</SheetDescription>
+              {filters}
+              <SheetClose asChild><Button>Показать кейсы</Button></SheetClose>
+            </SheetContent>
+          </Sheet>
+        </div>
+      </div>
+      {shown.length ? <div className="case-grid" ref={results} data-view={mobile ? undefined : view}>{shown.map(({ item, state, submission }) => {
+        const { Icon, cover } = rolePresentation(item.role)
+        const artwork = item.slug === 'mobile-funnel' ? 'funnel' : item.slug === 'delivery-price' ? 'delivery' : cover
+        const action = state === 'draft' ? 'Продолжить' : submission ? 'Открыть разбор' : 'Начать'
+        return <Card key={item.id} className="case-card">
+          {!mobile && <div className="case-cover" data-cover={artwork} aria-hidden="true" />}
+          <div className="case-card-content">
+            <div className="case-caption"><span className="case-icon"><Icon size={22} aria-hidden="true" /></span><span className="case-duration"><Clock3 size={15} aria-hidden="true" />{item.durationMinutes} мин</span></div>
+            <p className="case-role">{item.role}</p>
             <h3>{item.title}</h3>
             <p>{item.expectedResult ?? item.brief}</p>
             {!source && submission?.id === demoSubmission.id && <p className="demo-note">Пример разбора</p>}
-            <div className="case-facts"><span>{item.companyName}</span><span><Clock3 size={15} aria-hidden="true" />{item.durationMinutes} мин</span></div>
-            <Button asChild className="case-action"><a href={caseLink(item.slug, state === 'draft' ? undefined : submission?.id)}
-              aria-label={action + ': ' + item.title}>{action} <ArrowRight /></a></Button>
-          </Card>
-        })}</div> : <Card className="panel empty">
-          <p>{catalog.length ? 'По этому запросу кейсов нет.' : 'Опубликованных кейсов пока нет.'}</p>
-          {catalog.length > 0 && <Button variant="outline" onClick={reset}>Сбросить фильтры</Button>}
-        </Card>}
-      </section>
-    </div>
+            <div className="case-footer">
+              <span>{item.companyName}</span>
+              <Button asChild className="case-action" data-glass-tone={state === 'draft' ? 'soft' : undefined}><a href={caseLink(item.slug, state === 'draft' ? undefined : submission?.id)}
+                aria-label={action + ': ' + item.title}>{action} <ArrowRight /></a></Button>
+            </div>
+          </div>
+        </Card>
+      })}</div> : <Card className="panel empty">
+        <p>{catalog.length ? 'По этому запросу кейсов нет.' : 'Опубликованных кейсов пока нет.'}</p>
+        {catalog.length > 0 && <Button variant="outline" onClick={reset}>Сбросить фильтры</Button>}
+      </Card>}
+    </section>
   </div>
 }
 
@@ -290,9 +325,9 @@ function EditorContents({ workspace, initialTab, source, draftAccess }: {
       {!mobile && materials}
       <Tabs value={!mobile && tab === 'materials' ? 'answer' : tab} onValueChange={setTab} className="editor-tabs">
         <TabsList aria-label="Работа над кейсом" className="workspace-tabs">
-          {mobile && <TabsTrigger value="materials">Задание</TabsTrigger>}
-          <TabsTrigger value="answer">Решение</TabsTrigger>
-          <TabsTrigger value="review">Разбор</TabsTrigger>
+          {mobile && <TabsTrigger data-glass-tone="selection" value="materials">Задание</TabsTrigger>}
+          <TabsTrigger data-glass-tone="selection" value="answer">Решение</TabsTrigger>
+          <TabsTrigger data-glass-tone="selection" value="review">Разбор</TabsTrigger>
         </TabsList>
         {mobile && <TabsContent value="materials">{materials}</TabsContent>}
         <TabsContent value="answer">
@@ -326,7 +361,7 @@ function EditorContents({ workspace, initialTab, source, draftAccess }: {
                     </ul>
                     <AnswerView snapshot={previewSnapshot} />
                     <div className="answer-actions">
-                      <Button type="button" disabled={!complete || sending || (!pending && status === 'conflict')}
+                      <Button type="button" data-glass-tone="prominent" disabled={!complete || sending || (!pending && status === 'conflict')}
                         onClick={() => { void send() }}>{sending ? 'Отправляем…' : 'Отправить решение'}</Button>
                       <DialogClose asChild><Button type="button" variant="outline" disabled={sending}>К редактированию</Button></DialogClose>
                     </div>
@@ -343,7 +378,7 @@ function EditorContents({ workspace, initialTab, source, draftAccess }: {
             {submission && jobCase.aiReviewEnabled && canEdit && editor.reviewError && <p role="alert">{editor.reviewError}</p>}
             {source && submission && jobCase.aiReviewEnabled && canEdit && submission.status !== 'ready' &&
               (editor.reviewError || submission.status === 'failed') &&
-              <Button type="button" variant="outline" disabled={editor.reviewing}
+              <Button type="button" variant="outline" data-glass-tone="soft" disabled={editor.reviewing}
                 onClick={() => { void editor.requestReview() }}>Повторить разбор</Button>}
             {submission ? <>
               <p className="muted" role="status">{submission.status === 'pending' && !source
@@ -391,12 +426,31 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
   const [route, setRoute] = useState(getRoute)
   const [query, setQuery] = useState('')
   const content = useRef<HTMLElement>(null)
+  const searchInput = useRef<HTMLInputElement>(null)
+  const focusSearch = useRef(false)
   const [section, page, detail, submissionId] = route.split('/')
   const slug = section === catalogLink ? page : undefined
   const isProfile = section === profileLink
   const isCompanyWorks = section === companyWorksLink
   const canViewProfile = draftAccess === 'student' || draftAccess === 'demo'
   const canViewCompanyWorks = source && draftAccess === 'company'
+  const isCatalog = !slug && !isProfile && !isCompanyWorks
+
+  useEffect(() => {
+    if (isCatalog && focusSearch.current) {
+      searchInput.current?.focus()
+      focusSearch.current = false
+    }
+  }, [isCatalog])
+
+  function openSearch() {
+    if (isCatalog) {
+      searchInput.current?.focus()
+    } else {
+      focusSearch.current = true
+      window.location.hash = catalogLink
+    }
+  }
 
   useEffect(() => {
     function navigate() {
@@ -420,8 +474,9 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
     </aside>
     <div className="app-body">
       <header className="topbar">
-        {slug || isProfile || isCompanyWorks ? <span className="topbar-label">Рабочее пространство</span> : <label className="search"><Search size={19} aria-hidden="true" /><span className="sr-only">Поиск по кейсам</span><input type="search" placeholder="Поиск по кейсам" value={query} onChange={(event) => setQuery(event.target.value)} /></label>}
-        {accountControl ?? <span className="student"><span className="student-badge" aria-hidden="true">С</span><span>Студент</span></span>}
+        <span className="topbar-label">{isCatalog ? 'Практика' : isCompanyWorks ? 'Работодателю' : 'Рабочее пространство'}</span>
+        {isCatalog && <label className="search"><Search size={19} aria-hidden="true" /><span className="sr-only">Поиск по кейсам</span><input ref={searchInput} type="search" placeholder="Поиск по кейсам" value={query} onChange={(event) => setQuery(event.target.value)} /></label>}
+        <div className="topbar-account">{accountControl ?? <span className="student"><span className="student-badge" aria-hidden="true">С</span><span>Студент</span></span>}</div>
       </header>
       <main id="main-content" className="main-content" ref={content} tabIndex={-1}>
         {isProfile || isCompanyWorks ? (
@@ -437,5 +492,11 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
           : <Catalog key={draftAccess} student={draftAccess === 'student'} source={source} query={query} setQuery={setQuery} />}
       </main>
     </div>
+    <nav className="mobile-nav" aria-label="Навигация на телефоне">
+      <a href={catalogLink} aria-current={isCatalog ? 'page' : undefined} data-section={slug ? 'catalog' : undefined}><Grid2X2 size={20} aria-hidden="true" /><span>Кейсы</span></a>
+      <button type="button" onClick={openSearch}><Search size={20} aria-hidden="true" /><span>Поиск</span></button>
+      {canViewProfile && <a href={profileLink} aria-current={isProfile ? 'page' : undefined}><UserRound size={20} aria-hidden="true" /><span>Профиль</span></a>}
+      {canViewCompanyWorks && <a href={companyWorksLink} aria-current={isCompanyWorks ? 'page' : undefined}><FileText size={20} aria-hidden="true" /><span>Компания</span></a>}
+    </nav>
   </div></TooltipProvider>
 }
