@@ -6,7 +6,7 @@ export interface Case {
   role: string
   durationMinutes: number
   brief: string
-  materials: { id: string; title: string; content: string }[]
+  materials: { id: string; title: string; content: string; format?: 'code' }[]
   answerFormat: { kind: 'text'; instructions: string }
 }
 
@@ -14,7 +14,10 @@ export interface Draft {
   caseId: string
   answer: string
   updatedAt: string
+  version: number
 }
+
+export type DraftSave = { saved: true; draft: Draft } | { saved: false; draft: Draft | null }
 
 export interface Review {
   criteria: { id: string; score: number; evidence: string | null; comment: string }[]

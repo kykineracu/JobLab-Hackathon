@@ -1,0 +1,15 @@
+project_id = "joblab-hackathon"
+
+[api]
+schemas = ["public"]
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[auth]
+site_url = "http://localhost:5173"
+enable_signup = false
+
+[auth.email]
+enabled = true

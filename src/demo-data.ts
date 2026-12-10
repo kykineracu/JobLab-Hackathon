@@ -25,6 +25,7 @@ export const demoDraft = {
   caseId: demoCase.id,
   answer: 'При быстрой доставке вернулись 30% покупателей, а при долгой — 15%. Стоит проверить, влияет ли срок доставки на повторную покупку.',
   updatedAt: '2026-11-12T08:15:00Z',
+  version: 1,
 } satisfies Draft
 
 export const demoReview = {

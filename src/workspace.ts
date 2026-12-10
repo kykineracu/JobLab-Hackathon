@@ -1,6 +1,8 @@
-import type { JobLabReader } from './contracts'
+import type { JobLabReader, Submission } from './contracts'
 
-export async function loadWorkspace(reader: JobLabReader, slug: string, submissionId: string) {
+type WorkspaceReader = JobLabReader & { getLatestSubmission?(caseId: string): Promise<Submission | null> }
+
+export async function loadWorkspace(reader: WorkspaceReader, slug: string, submissionId?: string) {
   const jobCase = await reader.getCase(slug)
 
   if (!jobCase) {
@@ -9,7 +11,7 @@ export async function loadWorkspace(reader: JobLabReader, slug: string, submissi
 
   const [draft, submission, invitations] = await Promise.all([
     reader.getDraft(jobCase.id),
-    reader.getSubmission(submissionId),
+    submissionId ? reader.getSubmission(submissionId) : reader.getLatestSubmission?.(jobCase.id),
     reader.listInvitations(),
   ])
 
