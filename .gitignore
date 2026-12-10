@@ -6,3 +6,9 @@ dist/
 !.env.example
 supabase/.temp/
 supabase/.branches/
+
+# Closed teaching materials and private evaluation results.
+/JobLab_kriterii_i_primery.md
+/evaluation/fixtures.json
+/evaluation/*.json
+/evaluation/results/

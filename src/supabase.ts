@@ -14,6 +14,7 @@ type CaseRow = {
   materials: Case['materials']
   answer_instructions: string
   published_at: string | null
+  ai_review_enabled: boolean
 }
 
 type SubmissionRow = {
@@ -24,6 +25,7 @@ type SubmissionRow = {
   submitted_at: string
   status: SubmissionStatus
   review: Review | null
+  rubric_version: number | null
 }
 
 type ReadTable<Row, Relationships extends object[] = []> = {
@@ -84,11 +86,11 @@ export function getSupabaseConnection() {
 export type JobLabSupabase = ReturnType<typeof createClient<Database>>
 
 const catalogColumns = 'id, slug, title, role, duration_minutes, brief, companies!inner(name)'
-const caseColumns = `${catalogColumns}, materials, answer_instructions` as const
-const submissionColumns = 'id, case_id, answer, submitted_at, status, review'
+const caseColumns = `${catalogColumns}, materials, answer_instructions, ai_review_enabled` as const
+const submissionColumns = 'id, case_id, answer, submitted_at, status, review, rubric_version'
 
 type CatalogCase = Pick<Case, 'id' | 'slug' | 'title' | 'companyName' | 'role' | 'durationMinutes' | 'brief'>
-type CatalogRow = Omit<CaseRow, 'company_id' | 'published_at' | 'materials' | 'answer_instructions'> & { companies: { name: string } }
+type CatalogRow = Omit<CaseRow, 'company_id' | 'published_at' | 'materials' | 'answer_instructions' | 'ai_review_enabled'> & { companies: { name: string } }
 
 function mapCatalogCase(row: CatalogRow): CatalogCase {
   return {
@@ -102,8 +104,8 @@ function mapCatalogCase(row: CatalogRow): CatalogCase {
   }
 }
 
-function mapSubmission(row: Pick<SubmissionRow, 'id' | 'case_id' | 'answer' | 'submitted_at' | 'status' | 'review'>): Submission {
-  const submission = { id: row.id, caseId: row.case_id, answer: row.answer, submittedAt: row.submitted_at }
+function mapSubmission(row: Pick<SubmissionRow, 'id' | 'case_id' | 'answer' | 'submitted_at' | 'status' | 'review' | 'rubric_version'>): Submission {
+  const submission = { id: row.id, caseId: row.case_id, answer: row.answer, submittedAt: row.submitted_at, rubricVersion: row.rubric_version }
   if (row.status !== 'ready') return { ...submission, status: row.status, review: null }
   if (!row.review) throw new Error('Ready submission is missing its review')
   return { ...submission, status: row.status, review: row.review }
@@ -123,6 +125,7 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
       return data ? {
         ...mapCatalogCase(data),
         materials: data.materials,
+        aiReviewEnabled: data.ai_review_enabled,
         answerFormat: { kind: 'text', instructions: data.answer_instructions },
       } : null
     },
@@ -161,6 +164,11 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
       if (error) throw error
       return data
     },
+    async requestReview(submissionId) {
+      if (!userId) throw new Error('A student session is required')
+      const { error } = await client.functions.invoke('review-submission', { body: { submissionId } })
+      if (error) throw error
+    },
     async getSubmission(submissionId) {
       if (!userId) return null
       const { data, error } = await client.from('submissions')
@@ -184,6 +192,7 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
     getProfileRole(): Promise<ProfileRole | null>
     saveDraft(caseId: string, answer: string, version: number | null): Promise<DraftSave>
     submitAnswer(caseId: string, answer: string, requestId: string): Promise<string>
+    requestReview(submissionId: string): Promise<void>
     getLatestSubmission(caseId: string): Promise<Submission | null>
   }
 }

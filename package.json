@@ -10,7 +10,10 @@
     "dev": "vite",
     "build": "npm run typecheck && vite build",
     "lint": "eslint . --max-warnings 0",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "evaluation:import": "node evaluation/import-rubrics.mjs",
+    "evaluation:run": "node --env-file-if-exists=.env.evaluation evaluation/run.mjs",
+    "evaluation:compare": "node evaluation/compare.mjs"
   },
   "dependencies": {
     "@fontsource-variable/golos-text": "^5.3.1",

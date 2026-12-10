@@ -1,3 +1,4 @@
+import { FunctionsHttpError } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Draft, Submission } from './contracts'
 import type { JobLabSource } from './supabase'
@@ -26,7 +27,7 @@ function readDemoDraft(key: string, draft: Draft | null) {
   catch { return draft?.answer ?? '' }
 }
 
-export function useCaseAnswer(caseId: string, draft: Draft | null, previousSubmission: Submission | null, canEdit: boolean, source?: JobLabSource) {
+export function useCaseAnswer(caseId: string, draft: Draft | null, previousSubmission: Submission | null, canEdit: boolean, aiReviewEnabled: boolean, source?: JobLabSource) {
   const key = 'joblab:draft:' + caseId
   const cacheKey = key + ':' + (source?.userId ?? 'demo')
   const requestKey = cacheKey + ':submission'
@@ -51,6 +52,12 @@ export function useCaseAnswer(caseId: string, draft: Draft | null, previousSubmi
   const [pending, setPending] = useState(() => readLocal<PendingSubmission>(requestKey))
   const [submission, setSubmission] = useState(() => source ? previousSubmission
     : readLocal<DemoReceipt>(receiptKey, 'localStorage')?.submission ?? previousSubmission)
+  const [reviewing, setReviewing] = useState(false)
+  const [reviewError, setReviewError] = useState('')
+  const reviewRequest = useRef<string | null>(null)
+  const currentSubmission = useRef(submission?.id)
+  const reviewId = canEdit && aiReviewEnabled && source ? submission?.id : undefined
+  const reviewStatus = submission?.status
   const [sending, setSending] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const latest = useRef(initial.answer)
@@ -107,6 +114,58 @@ export function useCaseAnswer(caseId: string, draft: Draft | null, previousSubmi
     return () => window.clearTimeout(timeout)
   }, [answer, canEdit, save, status])
 
+  const requestReview = useCallback(async () => {
+    if (!source || !reviewId || reviewRequest.current === reviewId) return
+    reviewRequest.current = reviewId
+    setReviewing(true)
+    setReviewError('')
+    try {
+      await source.requestReview(reviewId)
+    } catch (error) {
+      if (mounted.current && currentSubmission.current === reviewId) {
+        setReviewError(error instanceof FunctionsHttpError && error.context.status === 429
+          ? 'Сервис проверки перегружен. Повторите разбор позже.'
+          : 'Не удалось получить разбор. Попробуйте ещё раз.')
+      }
+    } finally {
+      try {
+        const updated = await source.getSubmission(reviewId)
+        if (updated && mounted.current && currentSubmission.current === reviewId) {
+          setSubmission(updated)
+          if (updated.status === 'ready') setReviewError('')
+        }
+      } catch {
+        if (mounted.current && currentSubmission.current === reviewId) {
+          setReviewError('Не удалось обновить статус разбора. Попробуйте ещё раз.')
+        }
+      } finally {
+        if (reviewRequest.current === reviewId) reviewRequest.current = null
+        if (mounted.current && currentSubmission.current === reviewId) setReviewing(false)
+      }
+    }
+  }, [source, reviewId])
+
+  useEffect(() => {
+    if (!source || !reviewId || reviewError) return
+    if (reviewStatus === 'pending') {
+      const start = window.setTimeout(() => { void requestReview() }, 0)
+      return () => window.clearTimeout(start)
+    }
+    if (reviewStatus !== 'processing') return
+    let active = true
+    const poll = window.setInterval(() => {
+      void source.getSubmission(reviewId).then((updated) => {
+        if (updated && active && currentSubmission.current === reviewId) setSubmission(updated)
+      }).catch(() => { /* Retry the read on the next interval. */ })
+    }, 3_000)
+    const recover = window.setTimeout(() => { void requestReview() }, 95_000)
+    return () => {
+      active = false
+      window.clearInterval(poll)
+      window.clearTimeout(recover)
+    }
+  }, [source, reviewId, reviewStatus, reviewError, requestReview])
+
   function restore() {
     version.current = serverDraft?.version ?? null
     latest.current = serverDraft?.answer ?? ''
@@ -139,6 +198,9 @@ export function useCaseAnswer(caseId: string, draft: Draft | null, previousSubmi
       if (source) {
         const submissionId = await source.submitAnswer(caseId, request.answer, request.requestId)
         if (!mounted.current) return
+        currentSubmission.current = submissionId
+        setReviewError('')
+        setReviewing(false)
         setSubmission({ id: submissionId, caseId, answer: request.answer, status: 'pending', review: null, submittedAt: new Date().toISOString() })
       } else {
         const receipt = readLocal<DemoReceipt>(receiptKey, 'localStorage')
@@ -159,7 +221,7 @@ export function useCaseAnswer(caseId: string, draft: Draft | null, previousSubmi
   }
 
   return {
-    answer, changeAnswer, status, pending, sending, submission, submit, submitError,
+    answer, changeAnswer, status, pending, sending, submission, submit, submitError, reviewing, reviewError, requestReview,
     save: () => { void save() },
     restore,
     retryConflict,

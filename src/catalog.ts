@@ -1,3 +1,4 @@
+import lessonCases from './lesson-cases.json'
 import { demoCase } from './demo-data'
 import type { Case } from './contracts'
 
@@ -67,5 +68,10 @@ export const cases: Case[] = [
       kind: "text",
       instructions: "Приведите код функции без библиотек. Покажите ожидаемые результаты для вызовов (1000, 3), (1000, 3.1) и (1500, 4) и кратко объясните округление."
     }
-  }
+  },
+  ...lessonCases.map(({ materials, answerInstructions, ...item }): Case => ({
+    ...item,
+    materials: materials.map(({ format, ...material }) => format === 'code' ? { ...material, format } : material),
+    answerFormat: { kind: 'text', instructions: answerInstructions },
+  })),
 ]

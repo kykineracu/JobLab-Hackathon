@@ -41,7 +41,7 @@ insert into private.case_rubrics (case_id, criteria, expert_examples) values (
   '[{"id":"comparison","description":"Сравнение долей за одинаковое окно наблюдения."}]',
   '["30% и 15% повторных заказов за 30 дней. Перед выводом стоит сопоставить группы по типам заказов."]'
 )
-on conflict (case_id) do nothing;
+on conflict (case_id, rubric_version) do nothing;
 
 -- Published synthetic practice cases.
 insert into public.companies (id, name)

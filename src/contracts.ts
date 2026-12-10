@@ -4,6 +4,7 @@ export interface Case {
   title: string
   companyName: string
   role: string
+  aiReviewEnabled?: boolean
   durationMinutes: number
   brief: string
   materials: { id: string; title: string; content: string; format?: 'code' }[]
@@ -32,6 +33,7 @@ export type Submission = {
   id: string
   caseId: string
   answer: string
+  rubricVersion?: number | null
   submittedAt: string
 } & (
   | { status: 'ready'; review: Review }

@@ -173,7 +173,7 @@ function EditorContents({ workspace, initialTab, source, draftAccess }: {
   const [tab, setTab] = useState(initialTab)
   const mobile = useSyncExternalStore(subscribeToLayout, isMobileLayout)
   const canEdit = draftAccess === 'student' || draftAccess === 'demo'
-  const editor = useCaseAnswer(jobCase.id, draft, workspace.submission, canEdit, source)
+  const editor = useCaseAnswer(jobCase.id, draft, workspace.submission, canEdit, Boolean(jobCase.aiReviewEnabled), source)
   const { answer, submission, pending, sending, status, submitError } = editor
   const codeCase = jobCase.materials.some((material) => material.format === 'code')
   const materials = <Card className="panel brief-panel">
@@ -241,11 +241,24 @@ function EditorContents({ workspace, initialTab, source, draftAccess }: {
       <TabsContent value="review">
         <Card className="panel review-panel">
           <h2>ИИ-разбор</h2>
+          {submission && jobCase.aiReviewEnabled && canEdit && editor.reviewError && <p role="alert">{editor.reviewError}</p>}
+          {submission && jobCase.aiReviewEnabled && canEdit && submission.status !== 'ready' &&
+            (editor.reviewError || submission.status === 'failed') &&
+            <Button type="button" variant="outline" disabled={editor.reviewing}
+              onClick={() => { void editor.requestReview() }}>Повторить разбор</Button>}
           {submission ? <>
-            <p className="muted">{statuses[submission.status]} · <time dateTime={submission.submittedAt}>{date.format(new Date(submission.submittedAt))}</time></p>
+            <p className="muted" role="status">{editor.reviewing ? statuses.processing
+                : !source && submission.status === 'pending'
+                  ? 'Ответ сохранён в браузере. Для ИИ-разбора войдите в JobLab с подключённым Supabase.'
+                : !jobCase.aiReviewEnabled && submission.status === 'pending'
+                  ? 'Ответ сохранён. Для этого кейса ИИ-разбор недоступен.'
+                  : statuses[submission.status]} · <time dateTime={submission.submittedAt}>{date.format(new Date(submission.submittedAt))}</time></p>
             <details><summary>Отправленный ответ</summary><p className="answer-text">{submission.answer}</p></details>
             {submission.status === 'ready' && <>
-              <ul className="criteria" aria-label="Оценки по критериям">{submission.review.criteria.map(({ id, score, evidence, comment }) => <li key={id}><strong>{score}/5</strong><div>{comment}{evidence && <blockquote>{evidence}</blockquote>}</div></li>)}</ul>
+              {submission.rubricVersion && <p><strong>
+                {submission.review.criteria.reduce((total, { score }) => total + score, 0)} из {submission.review.criteria.length * 2} баллов
+              </strong></p>}
+              <ul className="criteria" aria-label="Оценки по критериям">{submission.review.criteria.map(({ id, score, evidence, comment }) => <li key={id}><strong>{score}/{submission.rubricVersion ? 2 : 5}</strong><div>{comment}{evidence && <blockquote>{evidence}</blockquote>}</div></li>)}</ul>
               {submission.review.strength && <p><strong>Сильная сторона.</strong> {submission.review.strength}</p>}
               <p><strong>Что улучшить.</strong> {submission.review.gap}</p>
               <p><strong>Следующий шаг.</strong> {submission.review.nextStep}</p>

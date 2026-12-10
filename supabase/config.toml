@@ -13,3 +13,6 @@ enable_signup = false
 
 [auth.email]
 enabled = true
+
+[functions.review-submission]
+verify_jwt = false
