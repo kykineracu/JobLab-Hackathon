@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import type { Case, JobLabReader, Review, Submission, SubmissionStatus } from './contracts'
+import type { Case, DraftSave, JobLabReader, Review, Submission, SubmissionStatus } from './contracts'
 
 type ProfileRole = 'student' | 'company'
 
@@ -44,14 +44,18 @@ type Database = {
       }]>
       companies: ReadTable<{ id: string; name: string }>
       profiles: ReadTable<{ id: string; role: ProfileRole }>
-      drafts: ReadTable<{ id: string; user_id: string; case_id: string; answer: string; updated_at: string }>
+      drafts: ReadTable<{ id: string; student_id: string; case_id: string; answer: string; updated_at: string; version: number }>
       submissions: ReadTable<SubmissionRow>
     }
     Views: Record<never, never>
     Functions: {
       save_draft: {
-        Args: { p_case_id: string; p_answer: string; p_expected_user_id: string }
-        Returns: undefined
+        Args: { p_case_id: string; p_answer: string; p_expected_user_id: string; p_version: number | null }
+        Returns: DraftSave
+      }
+      submit_answer: {
+        Args: { p_case_id: string; p_answer: string; p_expected_user_id: string; p_request_id: string }
+        Returns: string
       }
     }
   }
@@ -79,10 +83,14 @@ export function getSupabaseConnection() {
 
 export type JobLabSupabase = ReturnType<typeof createClient<Database>>
 
-const caseColumns = 'id, slug, title, role, duration_minutes, brief, materials, answer_instructions, companies!inner(name)'
+const catalogColumns = 'id, slug, title, role, duration_minutes, brief, companies!inner(name)'
+const caseColumns = `${catalogColumns}, materials, answer_instructions` as const
 const submissionColumns = 'id, case_id, answer, submitted_at, status, review'
 
-function mapCase(row: Omit<CaseRow, 'company_id' | 'published_at'> & { companies: { name: string } }): Case {
+type CatalogCase = Pick<Case, 'id' | 'slug' | 'title' | 'companyName' | 'role' | 'durationMinutes' | 'brief'>
+type CatalogRow = Omit<CaseRow, 'company_id' | 'published_at' | 'materials' | 'answer_instructions'> & { companies: { name: string } }
+
+function mapCatalogCase(row: CatalogRow): CatalogCase {
   return {
     id: row.id,
     slug: row.slug,
@@ -91,8 +99,6 @@ function mapCase(row: Omit<CaseRow, 'company_id' | 'published_at'> & { companies
     role: row.role,
     durationMinutes: row.duration_minutes,
     brief: row.brief,
-    materials: row.materials,
-    answerFormat: { kind: 'text', instructions: row.answer_instructions },
   }
 }
 
@@ -105,15 +111,20 @@ function mapSubmission(row: Pick<SubmissionRow, 'id' | 'case_id' | 'answer' | 's
 
 export function createJobLabSource(client: JobLabSupabase, userId: string | null) {
   return {
+    userId,
     async listCases() {
-      const { data, error } = await client.from('cases').select(caseColumns).order('title').order('id')
+      const { data, error } = await client.from('cases').select(catalogColumns).order('title').order('id')
       if (error) throw error
-      return data.map(mapCase)
+      return data.map(mapCatalogCase)
     },
     async getCase(slug) {
       const { data, error } = await client.from('cases').select(caseColumns).eq('slug', slug).maybeSingle()
       if (error) throw error
-      return data ? mapCase(data) : null
+      return data ? {
+        ...mapCatalogCase(data),
+        materials: data.materials,
+        answerFormat: { kind: 'text', instructions: data.answer_instructions },
+      } : null
     },
     async getProfileRole() {
       if (!userId) return null
@@ -124,18 +135,31 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
     async getDraft(caseId) {
       if (!userId) return null
       const { data, error } = await client.from('drafts')
-        .select('case_id, answer, updated_at').eq('user_id', userId).eq('case_id', caseId).maybeSingle()
+        .select('case_id, answer, updated_at, version').eq('student_id', userId).eq('case_id', caseId).maybeSingle()
       if (error) throw error
-      return data ? { caseId: data.case_id, answer: data.answer, updatedAt: data.updated_at } : null
+      return data ? { caseId: data.case_id, answer: data.answer, updatedAt: data.updated_at, version: data.version } : null
     },
-    async saveDraft(caseId, answer) {
+    async saveDraft(caseId, answer, version) {
       if (!userId) throw new Error('A student session is required')
-      const { error } = await client.rpc('save_draft', {
+      const { data, error } = await client.rpc('save_draft', {
         p_case_id: caseId,
         p_answer: answer,
         p_expected_user_id: userId,
+        p_version: version,
       })
       if (error) throw error
+      return data
+    },
+    async submitAnswer(caseId, answer, requestId) {
+      if (!userId) throw new Error('A student session is required')
+      const { data, error } = await client.rpc('submit_answer', {
+        p_case_id: caseId,
+        p_answer: answer,
+        p_expected_user_id: userId,
+        p_request_id: requestId,
+      })
+      if (error) throw error
+      return data
     },
     async getSubmission(submissionId) {
       if (!userId) return null
@@ -155,9 +179,11 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
     async getPortfolioItem() { return null },
     async listInvitations() { return [] },
   } satisfies JobLabReader & {
-    listCases(): Promise<Case[]>
+    userId: string | null
+    listCases(): Promise<CatalogCase[]>
     getProfileRole(): Promise<ProfileRole | null>
-    saveDraft(caseId: string, answer: string): Promise<void>
+    saveDraft(caseId: string, answer: string, version: number | null): Promise<DraftSave>
+    submitAnswer(caseId: string, answer: string, requestId: string): Promise<string>
     getLatestSubmission(caseId: string): Promise<Submission | null>
   }
 }

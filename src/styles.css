@@ -153,8 +153,14 @@ button:not(:disabled), summary { cursor: pointer; }
 .loading-panel { min-height: 280px; }
 .material, .criteria li { display: grid; gap: var(--space-2); background: var(--background); padding: var(--space-4); border-radius: var(--radius-md); }
 .material p, .brief-panel > p, .answer-panel > p { color: var(--muted-foreground); }
+.case-copy { white-space: pre-line; }
+.case-code { min-width: 0; font-size: var(--text-ui); white-space: pre-wrap; overflow-wrap: anywhere; }
 .answer-panel textarea { min-height: 220px; font-size: var(--text-body); line-height: 1.55; resize: vertical; }
+.answer-form { display: grid; gap: var(--space-4); min-width: 0; }
+.answer-form .code-input { font-family: var(--font-mono); tab-size: 2; white-space: pre-wrap; }
+.submission-receipt { overflow-wrap: anywhere; color: var(--muted-foreground); }
 .answer-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.answer-actions [data-slot="button"] { height: auto; white-space: normal; text-align: center; }
 .save-status:empty { display: none; }
 .answer-text { overflow-wrap: anywhere; white-space: pre-wrap; }
 .preview-dialog { max-height: 85dvh; overflow: auto; }
@@ -184,6 +190,8 @@ summary { min-height: var(--target); padding-block: var(--space-2); color: var(-
   .topbar, .main-content { padding-inline: var(--space-4); }
   .main-content { padding-block: var(--space-6); }
   .editor-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .workspace-tabs { width: 100%; }
+  .workspace-tabs [role="tab"] { min-width: 0; }
   .featured { padding: var(--space-5); }
 }
 @media (max-width: 500px) {
