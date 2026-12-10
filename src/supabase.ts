@@ -1,0 +1,165 @@
+import { createClient } from '@supabase/supabase-js'
+import type { Case, JobLabReader, Review, Submission, SubmissionStatus } from './contracts'
+
+type ProfileRole = 'student' | 'company'
+
+type CaseRow = {
+  id: string
+  company_id: string
+  slug: string
+  title: string
+  role: string
+  duration_minutes: number
+  brief: string
+  materials: Case['materials']
+  answer_instructions: string
+  published_at: string | null
+}
+
+type SubmissionRow = {
+  id: string
+  user_id: string
+  case_id: string
+  answer: string
+  submitted_at: string
+  status: SubmissionStatus
+  review: Review | null
+}
+
+type ReadTable<Row, Relationships extends object[] = []> = {
+  Row: Row
+  Insert: never
+  Update: never
+  Relationships: Relationships
+}
+
+type Database = {
+  public: {
+    Tables: {
+      cases: ReadTable<CaseRow, [{
+        foreignKeyName: 'cases_company_id_fkey'
+        columns: ['company_id']
+        referencedRelation: 'companies'
+        referencedColumns: ['id']
+      }]>
+      companies: ReadTable<{ id: string; name: string }>
+      profiles: ReadTable<{ id: string; role: ProfileRole }>
+      drafts: ReadTable<{ id: string; user_id: string; case_id: string; answer: string; updated_at: string }>
+      submissions: ReadTable<SubmissionRow>
+    }
+    Views: Record<never, never>
+    Functions: {
+      save_draft: {
+        Args: { p_case_id: string; p_answer: string; p_expected_user_id: string }
+        Returns: undefined
+      }
+    }
+  }
+}
+
+export function getSupabaseConnection() {
+  const url = import.meta.env.VITE_SUPABASE_URL?.trim()
+  const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
+
+  if (!url && !key) return { mode: 'demo' } as const
+
+  if (url && key?.startsWith('sb_publishable_') && key.length > 'sb_publishable_'.length) {
+    try {
+      const client = createClient<Database>(url, key, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+      })
+      return { mode: 'supabase', client } as const
+    } catch {
+      return { mode: 'invalid' } as const
+    }
+  }
+
+  return { mode: 'invalid' } as const
+}
+
+export type JobLabSupabase = ReturnType<typeof createClient<Database>>
+
+const caseColumns = 'id, slug, title, role, duration_minutes, brief, materials, answer_instructions, companies!inner(name)'
+const submissionColumns = 'id, case_id, answer, submitted_at, status, review'
+
+function mapCase(row: Omit<CaseRow, 'company_id' | 'published_at'> & { companies: { name: string } }): Case {
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    companyName: row.companies.name,
+    role: row.role,
+    durationMinutes: row.duration_minutes,
+    brief: row.brief,
+    materials: row.materials,
+    answerFormat: { kind: 'text', instructions: row.answer_instructions },
+  }
+}
+
+function mapSubmission(row: Pick<SubmissionRow, 'id' | 'case_id' | 'answer' | 'submitted_at' | 'status' | 'review'>): Submission {
+  const submission = { id: row.id, caseId: row.case_id, answer: row.answer, submittedAt: row.submitted_at }
+  if (row.status !== 'ready') return { ...submission, status: row.status, review: null }
+  if (!row.review) throw new Error('Ready submission is missing its review')
+  return { ...submission, status: row.status, review: row.review }
+}
+
+export function createJobLabSource(client: JobLabSupabase, userId: string | null) {
+  return {
+    async listCases() {
+      const { data, error } = await client.from('cases').select(caseColumns).order('title').order('id')
+      if (error) throw error
+      return data.map(mapCase)
+    },
+    async getCase(slug) {
+      const { data, error } = await client.from('cases').select(caseColumns).eq('slug', slug).maybeSingle()
+      if (error) throw error
+      return data ? mapCase(data) : null
+    },
+    async getProfileRole() {
+      if (!userId) return null
+      const { data, error } = await client.from('profiles').select('role').eq('id', userId).single()
+      if (error) throw error
+      return data.role
+    },
+    async getDraft(caseId) {
+      if (!userId) return null
+      const { data, error } = await client.from('drafts')
+        .select('case_id, answer, updated_at').eq('user_id', userId).eq('case_id', caseId).maybeSingle()
+      if (error) throw error
+      return data ? { caseId: data.case_id, answer: data.answer, updatedAt: data.updated_at } : null
+    },
+    async saveDraft(caseId, answer) {
+      if (!userId) throw new Error('A student session is required')
+      const { error } = await client.rpc('save_draft', {
+        p_case_id: caseId,
+        p_answer: answer,
+        p_expected_user_id: userId,
+      })
+      if (error) throw error
+    },
+    async getSubmission(submissionId) {
+      if (!userId) return null
+      const { data, error } = await client.from('submissions')
+        .select(submissionColumns).eq('user_id', userId).eq('id', submissionId).maybeSingle()
+      if (error) throw error
+      return data ? mapSubmission(data) : null
+    },
+    async getLatestSubmission(caseId) {
+      if (!userId) return null
+      const { data, error } = await client.from('submissions')
+        .select(submissionColumns).eq('user_id', userId).eq('case_id', caseId)
+        .order('submitted_at', { ascending: false }).order('id', { ascending: false }).limit(1).maybeSingle()
+      if (error) throw error
+      return data ? mapSubmission(data) : null
+    },
+    async getPortfolioItem() { return null },
+    async listInvitations() { return [] },
+  } satisfies JobLabReader & {
+    listCases(): Promise<Case[]>
+    getProfileRole(): Promise<ProfileRole | null>
+    saveDraft(caseId: string, answer: string): Promise<void>
+    getLatestSubmission(caseId: string): Promise<Submission | null>
+  }
+}
+
+export type JobLabSource = ReturnType<typeof createJobLabSource>

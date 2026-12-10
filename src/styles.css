@@ -95,6 +95,11 @@ button:not(:disabled), summary { cursor: pointer; }
 .search:focus-within { outline: var(--focus-width) solid var(--ring); outline-offset: var(--focus-offset); }
 .student { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; font-size: var(--text-ui); }
 .student-badge { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--primary-deep); background: var(--secondary); }
+.account-control { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-ui); }
+.login-dialog { max-height: 85dvh; overflow: auto; }
+.login-form, .login-form label { display: grid; gap: var(--space-4); }
+.login-form label { gap: var(--space-2); }
+.login-form input { min-height: var(--target); min-width: 0; padding-inline: var(--space-3); border: 1px solid var(--input); border-radius: var(--radius-md); }
 .topbar-label, .demo-note { font-size: var(--text-ui); color: var(--muted-foreground); }
 .main-content { max-width: 1550px; padding: var(--space-8); margin-inline: auto; }
 .main-content:focus { outline: none; }

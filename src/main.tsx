@@ -1,9 +1,20 @@
 import '@fontsource-variable/golos-text'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { PilotApp } from './PilotApp'
+import { getSupabaseConnection } from './supabase'
 import './styles.css'
 
 const container = document.getElementById('root')
 if (!container) throw new Error('Missing JobLab root element')
 
-createRoot(container).render(<App />)
+const connection = getSupabaseConnection()
+const root = createRoot(container)
+
+if (connection.mode === 'supabase') {
+  root.render(<PilotApp client={connection.client} />)
+} else if (connection.mode === 'demo') {
+  root.render(<App />)
+} else {
+  root.render(<main className="main-content"><p role="alert">Проверьте URL и публичный ключ Supabase в настройках JobLab.</p></main>)
+}
