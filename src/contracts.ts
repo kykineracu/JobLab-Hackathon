@@ -1,0 +1,60 @@
+export interface Case {
+  id: string
+  slug: string
+  title: string
+  companyName: string
+  role: string
+  durationMinutes: number
+  brief: string
+  materials: { id: string; title: string; content: string }[]
+  answerFormat: { kind: 'text'; instructions: string }
+}
+
+export interface Draft {
+  caseId: string
+  answer: string
+  updatedAt: string
+}
+
+export interface Review {
+  criteria: { id: string; score: number; evidence: string | null; comment: string }[]
+  strength: string | null
+  gap: string
+  nextStep: string
+}
+
+export type SubmissionStatus = 'pending' | 'processing' | 'ready' | 'failed'
+
+export type Submission = {
+  id: string
+  caseId: string
+  answer: string
+  submittedAt: string
+} & (
+  | { status: 'ready'; review: Review }
+  | { status: Exclude<SubmissionStatus, 'ready'>; review: null }
+)
+
+export interface PortfolioItem {
+  id: string
+  submissionId: string
+  createdAt: string
+  sharedWithCompany: boolean
+}
+
+export interface Invitation {
+  id: string
+  portfolioItemId: string
+  companyName: string
+  kind: 'interview' | 'internship'
+  status: 'sent' | 'accepted' | 'declined'
+  createdAt: string
+}
+
+export interface JobLabReader {
+  getCase(slug: string): Promise<Case | null>
+  getDraft(caseId: string): Promise<Draft | null>
+  getSubmission(submissionId: string): Promise<Submission | null>
+  getPortfolioItem(submissionId: string): Promise<PortfolioItem | null>
+  listInvitations(): Promise<Invitation[]>
+}
