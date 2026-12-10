@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, BarChart3, BriefcaseBusiness, Check, Clock3, FileText, Grid2X2, Layers3, Megaphone, Search } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BarChart3, BriefcaseBusiness, Check, Clock3, FileText, Grid2X2, Layers3, Megaphone, Search, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -10,12 +10,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { cases as demoCases } from './catalog'
 import { demoCase, demoReader, demoSubmission } from './demo-data'
+import { CompanyPortfolio, PortfolioReview, StudentPortfolio, companyWorksLink, profileLink } from './Portfolio'
+import { SubmissionReview, workDate as date } from './SubmissionReview'
 import type { JobLabSource } from './supabase'
 import { useCaseAnswer } from './use-case-answer'
 import { loadWorkspace, type Workspace } from './workspace'
 
 const icons = [BarChart3, Layers3, Megaphone]
-const date = new Intl.DateTimeFormat('ru-KG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bishkek' })
 const statuses = { ready: 'Разбор готов', pending: 'В очереди', processing: 'Идёт разбор', failed: 'Разбор завершился ошибкой' }
 const caseLink = (slug: string) => '#кейсы/' + encodeURIComponent(slug)
 const catalogLink = '#кейсы'
@@ -254,15 +255,7 @@ function EditorContents({ workspace, initialTab, source, draftAccess }: {
                   ? 'Ответ сохранён. Для этого кейса ИИ-разбор недоступен.'
                   : statuses[submission.status]} · <time dateTime={submission.submittedAt}>{date.format(new Date(submission.submittedAt))}</time></p>
             <details><summary>Отправленный ответ</summary><p className="answer-text">{submission.answer}</p></details>
-            {submission.status === 'ready' && <>
-              {submission.rubricVersion && <p><strong>
-                {submission.review.criteria.reduce((total, { score }) => total + score, 0)} из {submission.review.criteria.length * 2} баллов
-              </strong></p>}
-              <ul className="criteria" aria-label="Оценки по критериям">{submission.review.criteria.map(({ id, score, evidence, comment }) => <li key={id}><strong>{score}/{submission.rubricVersion ? 2 : 5}</strong><div>{comment}{evidence && <blockquote>{evidence}</blockquote>}</div></li>)}</ul>
-              {submission.review.strength && <p><strong>Сильная сторона.</strong> {submission.review.strength}</p>}
-              <p><strong>Что улучшить.</strong> {submission.review.gap}</p>
-              <p><strong>Следующий шаг.</strong> {submission.review.nextStep}</p>
-            </>}
+            {submission.status === 'ready' && <SubmissionReview submission={submission} />}
           </> : <p>Решение ещё не отправлено.</p>}
           {portfolioItem && submission?.id === workspace.submission?.id && <div className="material"><h3>Портфолио</h3><p>{portfolioItem.sharedWithCompany ? 'Работа открыта компании «' + jobCase.companyName + '».' : 'Работа видна только вам.'}</p><p className="muted">Добавлено <time dateTime={portfolioItem.createdAt}>{date.format(new Date(portfolioItem.createdAt))}</time></p></div>}
           {invitations.length > 0 && <div className="material"><h3>Приглашения</h3>{invitations.map((invite) => <p key={invite.id}>{invite.kind === 'interview' ? 'Собеседование' : 'Стажировка'} · {invite.companyName} · {{ sent: 'Отправлено', accepted: 'Принято', declined: 'Отклонено' }[invite.status]} · <time dateTime={invite.createdAt}>{date.format(new Date(invite.createdAt))}</time></p>)}</div>}
@@ -285,7 +278,12 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
   const [route, setRoute] = useState(getRoute)
   const [query, setQuery] = useState('')
   const content = useRef<HTMLElement>(null)
-  const [, slug, tab] = route.split('/')
+  const [section, page, detail] = route.split('/')
+  const slug = section === catalogLink ? page : undefined
+  const isProfile = section === profileLink
+  const isCompanyWorks = section === companyWorksLink
+  const canViewProfile = draftAccess === 'student' || draftAccess === 'demo'
+  const canViewCompanyWorks = source && draftAccess === 'company'
 
   useEffect(() => {
     function navigate() {
@@ -302,17 +300,26 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
     <aside className="sidebar">
       <a href={catalogLink} className="brand"><span><BriefcaseBusiness size={21} aria-hidden="true" /></span>JobLab</a>
       <nav aria-label="Основная навигация">
-        <a href={catalogLink} aria-current={!tab ? 'page' : undefined}><Grid2X2 size={18} aria-hidden="true" /> Кейсы</a>
-        {!source && <a href={caseLink(demoCase.slug) + '/review'} aria-current={tab === 'review' ? 'page' : undefined}><BarChart3 size={19} aria-hidden="true" /> Моя практика</a>}
+        <a href={catalogLink} aria-current={!isProfile && !isCompanyWorks ? 'page' : undefined}><Grid2X2 size={18} aria-hidden="true" /> Кейсы</a>
+        {canViewProfile && <a href={profileLink} aria-current={isProfile ? 'page' : undefined}><UserRound size={18} aria-hidden="true" /> Профиль</a>}
+        {canViewCompanyWorks && <a href={companyWorksLink} aria-current={isCompanyWorks ? 'page' : undefined}><FileText size={18} aria-hidden="true" /> Работы студентов</a>}
       </nav>
     </aside>
     <div className="app-body">
       <header className="topbar">
-        {slug ? <span className="topbar-label">Рабочее пространство</span> : <label className="search"><Search size={19} aria-hidden="true" /><span className="sr-only">Поиск по кейсам</span><input type="search" placeholder="Поиск по кейсам" value={query} onChange={(event) => setQuery(event.target.value)} /></label>}
+        {slug || isProfile || isCompanyWorks ? <span className="topbar-label">Рабочее пространство</span> : <label className="search"><Search size={19} aria-hidden="true" /><span className="sr-only">Поиск по кейсам</span><input type="search" placeholder="Поиск по кейсам" value={query} onChange={(event) => setQuery(event.target.value)} /></label>}
         {accountControl ?? <span className="student"><span className="student-badge" aria-hidden="true">С</span><span>Студент</span></span>}
       </header>
       <main id="main-content" className="main-content" ref={content} tabIndex={-1}>
-        {slug ? <Editor key={route} slug={slug} initialTab={tab === 'review' ? 'review' : 'answer'} source={source} draftAccess={draftAccess} />
+        {isProfile || isCompanyWorks ? (
+          draftAccess === 'loading' ? <Loading label="Загружаем профиль" />
+            : isProfile && canViewProfile ? (
+              page === 'разбор' && detail ? <PortfolioReview key={detail} submissionId={detail} source={source} />
+                : <StudentPortfolio source={source} />
+            ) : isCompanyWorks && canViewCompanyWorks ? <CompanyPortfolio source={source} />
+              : <p>{draftAccess === 'guest' ? 'Войдите в пилотный аккаунт, чтобы открыть раздел.'
+                : draftAccess === 'error' ? draftMessages.error : 'Раздел недоступен для вашего аккаунта.'}</p>
+        ) : slug ? <Editor key={route} slug={slug} initialTab={detail === 'review' ? 'review' : 'answer'} source={source} draftAccess={draftAccess} />
           : <Catalog key={source ? 'public' : 'demo'} source={source} query={query} setQuery={setQuery} />}
       </main>
     </div>

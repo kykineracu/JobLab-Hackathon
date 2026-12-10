@@ -1,7 +1,8 @@
 import { createClient } from '@supabase/supabase-js'
-import type { Case, DraftSave, JobLabReader, Review, Submission, SubmissionStatus } from './contracts'
+import type { Case, CompanyWork, DraftSave, JobLabReader, Review, StudentProfile, StudentWork, Submission, SubmissionStatus } from './contracts'
 
 type ProfileRole = 'student' | 'company'
+type ProfileFields = { display_name: string; direction: string; open_to_internship: boolean }
 
 type CaseRow = {
   id: string
@@ -45,7 +46,7 @@ type Database = {
         referencedColumns: ['id']
       }]>
       companies: ReadTable<{ id: string; name: string }>
-      profiles: ReadTable<{ id: string; role: ProfileRole }>
+      profiles: Omit<ReadTable<{ id: string; role: ProfileRole } & ProfileFields>, 'Update'> & { Update: ProfileFields }
       drafts: ReadTable<{ id: string; student_id: string; case_id: string; answer: string; updated_at: string; version: number }>
       submissions: ReadTable<SubmissionRow>
     }
@@ -58,6 +59,18 @@ type Database = {
       submit_answer: {
         Args: { p_case_id: string; p_answer: string; p_expected_user_id: string; p_request_id: string }
         Returns: string
+      }
+      student_portfolio: {
+        Args: { p_expected_user_id: string; p_submission_id?: string }
+        Returns: StudentWork[]
+      }
+      company_portfolio: {
+        Args: { p_expected_user_id: string }
+        Returns: CompanyWork[]
+      }
+      set_portfolio_sharing: {
+        Args: { p_expected_user_id: string; p_submission_id: string; p_company_id: string; p_shared: boolean }
+        Returns: undefined
       }
     }
   }
@@ -88,6 +101,11 @@ export type JobLabSupabase = ReturnType<typeof createClient<Database>>
 const catalogColumns = 'id, slug, title, role, duration_minutes, brief, companies!inner(name)'
 const caseColumns = `${catalogColumns}, materials, answer_instructions, ai_review_enabled` as const
 const submissionColumns = 'id, case_id, answer, submitted_at, status, review, rubric_version'
+const profileColumns = 'display_name, direction, open_to_internship'
+
+function mapProfile(row: ProfileFields): StudentProfile {
+  return { displayName: row.display_name, direction: row.direction, openToInternship: row.open_to_internship }
+}
 
 type CatalogCase = Pick<Case, 'id' | 'slug' | 'title' | 'companyName' | 'role' | 'durationMinutes' | 'brief'>
 type CatalogRow = Omit<CaseRow, 'company_id' | 'published_at' | 'materials' | 'answer_instructions' | 'ai_review_enabled'> & { companies: { name: string } }
@@ -112,6 +130,16 @@ function mapSubmission(row: Pick<SubmissionRow, 'id' | 'case_id' | 'answer' | 's
 }
 
 export function createJobLabSource(client: JobLabSupabase, userId: string | null) {
+  async function listStudentWorks(submissionId?: string) {
+    if (!userId) return []
+    const { data, error } = await client.rpc('student_portfolio', {
+      p_expected_user_id: userId,
+      p_submission_id: submissionId,
+    })
+    if (error) throw error
+    return data
+  }
+
   return {
     userId,
     async listCases() {
@@ -134,6 +162,43 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
       const { data, error } = await client.from('profiles').select('role').eq('id', userId).single()
       if (error) throw error
       return data.role
+    },
+    async getStudentProfile() {
+      if (!userId) throw new Error('A student session is required')
+      const [{ data, error }, account] = await Promise.all([
+        client.from('profiles').select(profileColumns).eq('id', userId).eq('role', 'student').single(),
+        client.auth.getUser(),
+      ])
+      if (error) throw error
+      if (account.error || account.data.user?.id !== userId) throw new Error('A student session is required')
+      return { profile: mapProfile(data), email: account.data.user.email ?? null }
+    },
+    async saveStudentProfile(profile: StudentProfile) {
+      if (!userId) throw new Error('A student session is required')
+      const { data, error } = await client.from('profiles').update({
+        display_name: profile.displayName.trim(),
+        direction: profile.direction.trim(),
+        open_to_internship: profile.openToInternship,
+      }).eq('id', userId).select(profileColumns).single()
+      if (error) throw error
+      return mapProfile(data)
+    },
+    listStudentWorks,
+    async listCompanyWorks() {
+      if (!userId) return []
+      const { data, error } = await client.rpc('company_portfolio', { p_expected_user_id: userId })
+      if (error) throw error
+      return data
+    },
+    async setPortfolioSharing(work: Pick<StudentWork, 'submissionId' | 'companyId'>, shared: boolean) {
+      if (!userId) throw new Error('A student session is required')
+      const { error } = await client.rpc('set_portfolio_sharing', {
+        p_expected_user_id: userId,
+        p_submission_id: work.submissionId,
+        p_company_id: work.companyId,
+        p_shared: shared,
+      })
+      if (error) throw error
     },
     async getDraft(caseId) {
       if (!userId) return null
@@ -184,12 +249,20 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
       if (error) throw error
       return data ? mapSubmission(data) : null
     },
-    async getPortfolioItem() { return null },
+    async getPortfolioItem(submissionId) {
+      const [work] = await listStudentWorks(submissionId)
+      return work?.portfolioItem ?? null
+    },
     async listInvitations() { return [] },
   } satisfies JobLabReader & {
     userId: string | null
     listCases(): Promise<CatalogCase[]>
     getProfileRole(): Promise<ProfileRole | null>
+    getStudentProfile(): Promise<{ profile: StudentProfile; email: string | null }>
+    saveStudentProfile(profile: StudentProfile): Promise<StudentProfile>
+    listStudentWorks(submissionId?: string): Promise<StudentWork[]>
+    listCompanyWorks(): Promise<CompanyWork[]>
+    setPortfolioSharing(work: Pick<StudentWork, 'submissionId' | 'companyId'>, shared: boolean): Promise<void>
     saveDraft(caseId: string, answer: string, version: number | null): Promise<DraftSave>
     submitAnswer(caseId: string, answer: string, requestId: string): Promise<string>
     requestReview(submissionId: string): Promise<void>

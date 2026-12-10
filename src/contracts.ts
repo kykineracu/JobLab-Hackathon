@@ -47,6 +47,29 @@ export interface PortfolioItem {
   sharedWithCompany: boolean
 }
 
+export type StudentProfile = {
+  displayName: string
+  direction: string
+  openToInternship: boolean
+}
+
+type CompletedWork = {
+  submissionId: string
+  title: string
+  companyName: string
+  submittedAt: string
+  answer: string
+}
+
+export type StudentWork = CompletedWork & {
+  caseId: string
+  companyId: string
+  skillCriteria: string[]
+  portfolioItem: PortfolioItem | null
+}
+
+export type CompanyWork = CompletedWork & { author: StudentProfile }
+
 export interface Invitation {
   id: string
   portfolioItemId: string
