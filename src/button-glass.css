@@ -32,7 +32,7 @@
 }
 
 /* Keep the sheen behind the label so the text stays readable. */
-:is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard [data-variant="default"], [data-glass-tone="prominent"]) {
+:is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard :where([data-slot="button"])[data-variant="default"], [data-glass-tone="prominent"]) {
   --press-glint: rgb(204 233 255 / .40);
   border: 1px solid rgb(114 166 215 / .40);
   border-radius: 999px;
@@ -48,12 +48,12 @@
   text-shadow: 0 1px 2px rgb(7 25 54 / .46);
 }
 
-:is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard [data-variant="default"], [data-glass-tone="prominent"]):hover {
+:is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard :where([data-slot="button"])[data-variant="default"], [data-glass-tone="prominent"]):hover {
   background-color: var(--primary);
   color: var(--primary-foreground);
 }
 
-:is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard [data-variant="default"], [data-glass-tone="prominent"])::before {
+:is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard :where([data-slot="button"])[data-variant="default"], [data-glass-tone="prominent"])::before {
   content: '';
   position: absolute;
   z-index: -1;
@@ -65,12 +65,12 @@
 }
 
 @media (hover: hover) {
-  :is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard [data-variant="default"], [data-glass-tone="prominent"]):not(:disabled):hover::before {
+  :is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard :where([data-slot="button"])[data-variant="default"], [data-glass-tone="prominent"]):not(:disabled):hover::before {
     animation: glass-reflection 880ms cubic-bezier(.2, .65, .35, 1) both;
   }
 }
 
-:is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard [data-variant="default"], [data-glass-tone="prominent"]):focus-visible::before {
+:is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard :where([data-slot="button"])[data-variant="default"], [data-glass-tone="prominent"]):focus-visible::before {
   animation: glass-reflection 880ms cubic-bezier(.2, .65, .35, 1) both;
 }
 
@@ -82,11 +82,11 @@
 }
 
 @media (prefers-reduced-motion: reduce), (forced-colors: active) {
-  :is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard [data-variant="default"], [data-glass-tone="prominent"])::before { content: none; animation: none !important; }
+  :is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard :where([data-slot="button"])[data-variant="default"], [data-glass-tone="prominent"])::before { content: none; animation: none !important; }
 }
 
 @media (forced-colors: active) {
-  :is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard [data-variant="default"], [data-glass-tone="prominent"]) {
+  :is(.case-card .case-action:not([data-glass-tone="soft"]), .company-dashboard :where([data-slot="button"])[data-variant="default"], [data-glass-tone="prominent"]) {
     background-image: none;
     box-shadow: none;
     text-shadow: none;
@@ -128,7 +128,7 @@
   }
 }
 
-[data-theme="dark"] :is(.company-dashboard [data-variant="default"], [data-glass-tone="prominent"], .case-card .case-action) {
+[data-theme="dark"] :is(.company-dashboard :where([data-slot="button"])[data-variant="default"], [data-glass-tone="prominent"], .case-card .case-action) {
   --press-glint: rgb(214 194 255 / .28);
   border: 1px solid transparent;
   background: var(--primary);
@@ -137,7 +137,7 @@
   text-shadow: none;
 }
 
-[data-theme="dark"] :is(.company-dashboard [data-variant="default"], [data-glass-tone="prominent"], .case-card .case-action):hover {
+[data-theme="dark"] :is(.company-dashboard :where([data-slot="button"])[data-variant="default"], [data-glass-tone="prominent"], .case-card .case-action):hover {
   background: var(--primary-deep);
   color: var(--primary-foreground);
 }

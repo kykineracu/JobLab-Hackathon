@@ -16,7 +16,7 @@ insert into public.submissions (id, case_id, user_id, answer) values
    '7c000000-0000-4000-8000-000000000001', 'Answer');
 
 set local role anon;
-select results_eq($$select slug from public.cases where ai_review_enabled order by slug$$,
+select results_eq($$select slug from public.cases where ai_review_enabled and slug in ('delivery-fee-js', 'mobile-checkout-funnel') order by slug$$,
   $$values ('delivery-fee-js'::text), ('mobile-checkout-funnel'::text)$$, 'both evaluation cases are published');
 select throws_ok(
   $$select criteria from private.case_rubrics where case_id = '7a020000-0000-4000-8000-000000000007'$$,

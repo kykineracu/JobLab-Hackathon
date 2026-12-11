@@ -1,3 +1,5 @@
+import { isScenarioField } from '../../../supabase/functions/_shared/unit-economics'
+import { UnitEconomicsScenario } from './UnitEconomics'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -133,9 +135,10 @@ export function AnswerFields({ jobCase, snapshot, disabled, onChange }: {
       <Button type="button" variant="outline" disabled={disabled} onClick={() => change('legacy', '')}>Убрать из ответа</Button>
     </details>}
     {kind === 'code' && <JavaScriptFields slug={jobCase.slug} source={fields.source ?? ''} disabled={disabled} onChange={change} />}
+    {kind === 'unit-economics' && <UnitEconomicsScenario fields={fields} disabled={disabled} onChange={change} />}
     {kind === 'analytics' && <TransitionFields fields={fields} disabled={disabled} onChange={change} />}
     {kind === 'code' && <h3>Собственные тестовые вызовы</h3>}
-    {formatFields[kind].filter(({ id }) => id !== 'source' && !id.endsWith('-conversion') && !id.endsWith('-loss')).map(({ id, label }) => {
+    {formatFields[kind].filter(({ id }) => id !== 'source' && (kind !== 'unit-economics' || !isScenarioField(id)) && !id.endsWith('-conversion') && !id.endsWith('-loss')).map(({ id, label }) => {
       if (id === 'prototype') return <label key={id}>{label}
         <input aria-label={label} type="url" readOnly={disabled} placeholder="https://…" value={fields[id] ?? ''}
           onChange={(event) => change(id, event.target.value)} />

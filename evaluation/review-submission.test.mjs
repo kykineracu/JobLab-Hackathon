@@ -113,6 +113,26 @@ test('review-submission', async (t) => {
     assert.equal(state.finishes.length, 1)
   })
 
+  await t.test('uses the fallback on a transient provider failure and recalculates structured scenario totals', async (ctx) => {
+    const fields = {
+      leadCost: '1', budget: '396', averageCheck: '3000', unitCost: '900', qualified: '40',
+      meeting: '60', closed: '70', exchangeRate: '87,45', rationale: answer,
+    }
+    const state = setup(ctx, (model, _signal, request) => {
+      const { scenarioMetrics } = JSON.parse(request.messages[1].content)
+      assert.equal(scenarioMetrics.revenueKgs, 201000)
+      assert.equal(scenarioMetrics.profitKgs, 106069.8)
+      const reviewWithoutEvidence = {
+        ...modelReview, criteria: [{ ...modelReview.criteria[0], evidence: null }],
+      }
+      return model === primary ? reply({}, 503) : completion(model, reviewWithoutEvidence)
+    }, { structured: { version: 1, kind: 'unit-economics', fields } })
+    assert.equal((await call()).status, 200)
+    assert.deepEqual(state.models, [primary, fallback])
+    assert.equal(state.finishes.length, 1)
+    assert.ok(state.logs.some(({ upstream_status }) => upstream_status === 503))
+  })
+
   await t.test('times out while reading the body, tries fallback once and supports retry of the same ID', async (ctx) => {
     const originalTimeout = AbortSignal.timeout
     let timeouts = 0

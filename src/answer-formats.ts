@@ -1,3 +1,4 @@
+import { isScenarioField, originalScenario, scenarioFields, scenarioFieldValid } from '../supabase/functions/_shared/unit-economics'
 import type { AnswerKind, AnswerSnapshot, Case, StructuredAnswer } from './contracts'
 
 export const funnelStages = [
@@ -23,6 +24,10 @@ const codeFields: Field[] = [
 ]
 export const formatFields: Record<StructuredAnswer['kind'], Field[]> = {
   code: codeFields,
+  'unit-economics': [
+    ...scenarioFields.map(({ id, label }) => ({ id, label, required: true })),
+    { id: 'rationale', label: 'Ошибка и обоснование сценария', required: true },
+  ],
   analytics: [
     ...transitions.flatMap(({ id, label }) => [
       { id: id + '-conversion', label: label + ' · Конверсия, %', required: true },
@@ -60,7 +65,7 @@ export const deliveryExamples = [
 export function initialSnapshot(jobCase: Case, stored?: AnswerSnapshot | null): AnswerSnapshot {
   const { kind } = jobCase.answerFormat
   if (kind === 'text' || stored?.structured?.kind === kind) return stored ?? { answer: '' }
-  const fields: Record<string, string> = {}
+  const fields: Record<string, string> = kind === 'unit-economics' ? { ...originalScenario } : {}
   if (stored?.answer) fields.legacy = stored.answer
   if (kind === 'code') fields.source = jobCase.slug === 'delivery-price' ? distanceStarter : deliveryStarter
   return setStructured({ answer: '', previousSubmissionId: stored?.previousSubmissionId }, { version: 1, kind, fields })
@@ -110,6 +115,7 @@ export function answerChecklist(snapshot: AnswerSnapshot) {
   return formatFields[data.kind].filter(({ required }) => required).map(({ id, label }) => {
     const value = data.fields[id] ?? ''
     let complete = Boolean(value.trim())
+    if (data.kind === 'unit-economics' && isScenarioField(id)) complete = scenarioFieldValid(id, value)
     if (id === 'source') complete = !isUneditedStarter(value) && new TextEncoder().encode(value).length <= 65536
     if (id === 'prototype') complete = Boolean(httpsLink(value))
     if (id.endsWith('-conversion') || id.endsWith('-loss')) complete = percentage(value) !== null

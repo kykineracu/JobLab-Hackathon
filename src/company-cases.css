@@ -1,0 +1,71 @@
+.company-case-logo {
+  display: block;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: contain;
+}
+
+.company-case-banner {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 1;
+  object-fit: contain;
+  border-radius: var(--radius-lg);
+}
+
+@media (min-width: 761px) {
+  .case-grid[data-view="list"] .case-card[data-company-case] {
+    display: flex;
+  }
+
+  .case-grid[data-view="list"] .case-card[data-company-case] .case-card-content {
+    width: 100%;
+  }
+}
+
+.unit-economics-source,
+.unit-economics-scenario {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.unit-economics-source :is(th, td),
+.unit-economics-scenario :is(th, td) {
+  white-space: normal;
+}
+
+.unit-economics-source td,
+.unit-economics-scenario td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.unit-economics-scenario .unit-economics-input {
+  width: 100%;
+  min-width: 4rem;
+  max-width: 9rem;
+  min-height: 44px;
+  text-align: right;
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  border-color: color-mix(in srgb, #289b65 60%, var(--border));
+}
+
+.unit-economics-scenario .unit-economics-input:not([readonly]) {
+  background: color-mix(in srgb, #289b65 12%, var(--background));
+}
+
+.unit-economics-error {
+  display: block;
+  color: var(--destructive);
+}
+
+.unit-economics-target {
+  font-weight: 650;
+}
+
+.unit-economics-target[data-reached="true"] {
+  color: var(--primary);
+}

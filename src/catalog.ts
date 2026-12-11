@@ -1,3 +1,4 @@
+import { companyCatalog } from './company-catalog'
 import { demoFormat } from './answer-formats'
 import lessonCases from './lesson-cases.json'
 import { demoCase } from './demo-data'
@@ -77,7 +78,7 @@ const catalog: Case[] = [
   })),
 ]
 
-export const cases = catalog.map((item): Case => {
+const trainingCases = catalog.map((item): Case => {
   const withSource: Case = { ...item, sourceKind: 'training', acceptingSubmissions: true, expectedResult: item.answerFormat.instructions }
   const format = demoFormat[item.slug as keyof typeof demoFormat]
   if (format) return { ...withSource, expectedResult: format[1], answerFormat: { ...item.answerFormat, kind: format[0] } }
@@ -85,3 +86,5 @@ export const cases = catalog.map((item): Case => {
     : item.slug === 'mobile-funnel' ? 'Расчёт конверсии, изменение для проверки и метрика успеха' : undefined
   return { ...withSource, expectedResult: expectedResult ?? withSource.expectedResult }
 })
+
+export const cases = [...companyCatalog, ...trainingCases]

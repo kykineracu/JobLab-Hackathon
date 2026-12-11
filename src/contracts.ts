@@ -1,4 +1,4 @@
-export type AnswerKind = 'text' | 'code' | 'analytics' | 'experiment' | 'ux'
+export type AnswerKind = 'text' | 'code' | 'analytics' | 'experiment' | 'ux' | 'unit-economics'
 export type StructuredAnswer = {
   version: 1
   kind: Exclude<AnswerKind, 'text'>

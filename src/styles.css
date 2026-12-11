@@ -375,9 +375,9 @@ summary { min-height: var(--target); padding-block: var(--space-2); color: var(-
 .company-case h3 { font-size: 19px; text-wrap: initial; }
 .company-case-meta { display: inline-flex; align-items: center; justify-self: start; align-self: start; gap: var(--space-2); color: var(--muted-foreground); }
 .company-case-meta strong { color: var(--foreground); }
-.company-dashboard :is([data-variant="default"], [data-variant="outline"]) { border-radius: 999px; }
-.company-dashboard [data-variant="default"] { background-color: var(--primary-deep); }
-.company-dashboard [data-variant="default"]:hover { background-color: var(--primary); }
+.company-dashboard :where([data-slot="button"]):is([data-variant="default"], [data-variant="outline"]) { border-radius: 999px; }
+.company-dashboard :where([data-slot="button"])[data-variant="default"] { background-color: var(--primary-deep); }
+.company-dashboard :where([data-slot="button"])[data-variant="default"]:hover { background-color: var(--primary); }
 .company-dashboard :is(input, textarea) { border-radius: var(--radius-lg); background: var(--background); }
 .company-dashboard .company-proposal textarea { min-height: 88px; }
 .company-dashboard .company-cases-heading { align-items: center; }
@@ -437,6 +437,8 @@ summary { min-height: var(--target); padding-block: var(--space-2); color: var(-
 .catalog-filters { color: var(--muted-foreground); }
 .catalog-view { display: flex; align-items: center; gap: var(--space-3); }
 .case-card { padding: var(--space-4); gap: var(--space-3); border-radius: var(--radius-xl); transition: border-color 200ms ease, box-shadow 200ms ease; }
+.case-cover { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-md); background: var(--secondary); }
+.case-cover[data-cover="design"] { object-position: center 42%; }
 .case-card-content { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: var(--space-3); }
 .case-caption { justify-content: space-between; }
 .case-card .case-role { color: var(--primary-deep); font-weight: 600; }
@@ -462,14 +464,6 @@ summary { min-height: var(--target); padding-block: var(--space-2); color: var(-
   .catalog-view button[data-state="on"] { background: var(--primary); color: var(--primary-foreground); }
   .case-card { padding: var(--space-3); }
   .case-card-content { padding: 0 var(--space-2); }
-  .case-cover { aspect-ratio: 2 / 1; border-radius: var(--radius-md); background: var(--secondary) url('/images/desktop-case-covers.webp') no-repeat; background-size: 200% auto; }
-  .case-cover[data-cover="marketing"] { background-position: left top; }
-  .case-cover[data-cover="design"] { background-position: right top; }
-  .case-cover[data-cover="code"] { background-position: left bottom; }
-  .case-cover[data-cover="analytics"] { background-position: right bottom; }
-  .case-cover[data-cover="funnel"], .case-cover[data-cover="delivery"] { background-size: cover; background-position: center; }
-  .case-cover[data-cover="funnel"] { background-image: url('/images/practice-desk.webp'); }
-  .case-cover[data-cover="delivery"] { background-image: url('/images/delivery-case-cover.webp'); }
   .case-card .case-icon { width: 32px; height: 32px; border-radius: 50%; }
   .case-card .case-icon svg { width: 17px; height: 17px; }
   .case-duration { padding: var(--space-1) var(--space-2); border-radius: 999px; background: var(--muted); }

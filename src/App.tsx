@@ -15,6 +15,9 @@ import { Toaster } from '@/components/ui/sonner'
 import { Brand, BrandImage, ThemeToggle } from '@/components/ui/brand'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { toast } from 'sonner'
+import { companyCaseBrand } from './company-catalog'
+import { UnitEconomicsSource } from './components/cases/UnitEconomics'
+import './company-cases.css'
 import { AnswerFields } from './components/cases/AnswerFields'
 import { AnswerView } from './components/cases/AnswerView'
 import { answerChecklist, initialSnapshot, sameSnapshot } from './answer-formats'
@@ -36,8 +39,9 @@ import { caseLink, catalogLink, companyLink, companyWorksLink, dashboardLink, pr
 
 const CaseFunnel = lazy(() => import('./components/cases/Funnel').then(({ CaseFunnel }) => ({ default: CaseFunnel })))
 
-function rolePresentation(role: string) {
-  if (/разработ|javascript/i.test(role)) return 'code'
+function trainingCover(role: string) {
+  if (/разработ|javascript/i.test(role)) return 'javascript'
+  if (/начинающий маркетолог/i.test(role)) return 'junior-marketing'
   if (/маркет/i.test(role)) return 'marketing'
   if (/дизайн/i.test(role)) return 'design'
   return 'analytics'
@@ -126,7 +130,7 @@ function Catalog({ source, query, setQuery, student, company }: {
   const shown = entries.filter(({ item, state }) => (role === 'all' || item.role === role) &&
     (origin === 'all' || origin === sourceOf(item)) && (filter === 'all' || filter === state) &&
     (availability === 'all' || available(item) === (availability === 'open')) &&
-    [item.title, item.companyName, item.role, item.brief, item.expectedResult ?? ''].some((value) => value.toLocaleLowerCase('ru').includes(key)))
+    [item.title, item.companyName, item.role, companyCaseBrand(item)?.industry ?? '', item.brief, item.expectedResult ?? ''].some((value) => value.toLocaleLowerCase('ru').includes(key)))
     .sort(({ item: left }, { item: right }) => {
       const newest = (right.publishedAt ?? '').localeCompare(left.publishedAt ?? '')
       const order = sort === 'popular' ? (right.submittedCount ?? 0) - (left.submittedCount ?? 0)
@@ -149,16 +153,16 @@ function Catalog({ source, query, setQuery, student, company }: {
 
   const filters = <div className="catalog-filters" role="group" aria-label="Фильтры каталога">
     <SlidersHorizontal className="filters-mark" size={18} aria-hidden="true" />
-    <CatalogSelect label="Все роли" value={role} options={[{ value: 'all', label: 'Все роли' }, ...roles.map((value) => ({ value, label: value }))]} onChange={setRole} />
-    <CatalogSelect label="Источник кейса" value={origin} options={[
+    <CatalogSelect label="Все роли" value={role} openBelow={company} options={[{ value: 'all', label: 'Все роли' }, ...roles.map((value) => ({ value, label: value }))]} onChange={setRole} />
+    <CatalogSelect label="Источник кейса" value={origin} openBelow={company} options={[
       { value: 'all', label: 'Все источники' }, { value: 'company', label: 'Реальная компания' }, { value: 'training', label: 'Учебный кейс' },
     ]} onChange={setOrigin} />
-    <CatalogSelect label="Статус приёма" value={availability} options={[
+    <CatalogSelect label="Статус приёма" value={availability} openBelow={company} options={[
       { value: 'all', label: 'Все статусы' }, { value: 'open', label: 'Открыт для решений' }, { value: 'closed', label: 'Приём закрыт' },
     ]} onChange={setAvailability} />
     {(student || !source) && <CatalogSelect label="Мой прогресс" value={filter}
       options={(Object.keys(practiceStates) as CatalogState[]).map((value) => ({ value, label: practiceStates[value] }))} onChange={setFilter} />}
-    <CatalogSelect label="Сортировка" value={sort} options={[
+    <CatalogSelect label="Сортировка" value={sort} openBelow={company} options={[
       { value: 'new', label: 'Сначала новые' }, { value: 'popular', label: 'Популярные' }, { value: 'short', label: 'Короче по времени' },
     ]} onChange={setSort} />
     {(role !== 'all' || origin !== 'all' || availability !== 'all' || filter !== 'all' || query || sort !== 'new')
@@ -219,28 +223,31 @@ function Catalog({ source, query, setQuery, student, company }: {
         <section key={group.kind} className="portfolio-stack" aria-labelledby={'source-' + group.kind}>
           <h3 id={'source-' + group.kind}>{group.title}</h3>
           <div className="case-grid" data-view={mobile ? undefined : view}>{group.entries.map(({ item, state, submission }) => {
-            const cover = rolePresentation(item.role)
-            const artwork = item.slug === 'mobile-funnel' ? 'funnel' : item.slug === 'delivery-price' ? 'delivery' : cover
+            const companyCase = group.kind === 'company'
+            const brand = companyCaseBrand(item)
+            const cover = companyCase ? undefined : trainingCover(item.role)
             const open = available(item)
             const previous = open && state === 'draft' ? undefined : submission?.id
             const action = company ? 'Открыть кейс' : open && state === 'draft' ? 'Продолжить'
               : submission?.status === 'ready' ? 'Открыть разбор' : submission ? 'Открыть решение' : 'Начать'
-            return <Card key={item.id} className="case-card">
-              {!mobile && <div className="case-cover" data-cover={artwork} aria-hidden="true" />}
+            return <Card key={item.id} className="case-card" data-company-case={companyCase || undefined}>
+              {cover && <img className="case-cover" data-cover={cover} src={import.meta.env.BASE_URL + 'images/training/' + cover + '.jpg'}
+                alt="" width={736} height={414} loading="lazy" decoding="async" />}
               <div className="case-card-content">
                 <div className="case-caption">
                   <span className="source-mark">
                     {group.kind === 'training' ? <span className="case-icon" data-training="true"><GraduationCap size={22} aria-hidden="true" /></span>
-                      : <ProfileImage name={item.companyName} image={item.companyLogo} />}
-                    <span><strong>{group.kind === 'training' ? 'Учебный кейс' : 'Реальная компания'}</strong>
-                      {group.kind === 'company' && <span>{item.companyName}</span>}</span>
+                      : item.companyLogo || !brand ? <ProfileImage name={item.companyName} image={item.companyLogo} />
+                        : <img className="company-case-logo" src={brand.logo} alt="" width={48} height={48} loading="lazy" />}
+                    <span><strong>{companyCase ? item.companyName : 'Учебный кейс'}</strong>
+                      {brand && <span>{brand.industry}</span>}</span>
                   </span>
                   <span className="case-duration"><Clock3 size={15} aria-hidden="true" />{item.durationMinutes} мин</span>
                 </div>
                 <p className="case-role">{item.role}</p>
                 <h4>{item.title}</h4>
                 <p>{item.context ?? item.brief}</p>
-                <p><strong>Нужно сделать:</strong>{' '}{item.expectedResult ?? item.brief}</p>
+                {!companyCase && <p><strong>Нужно сделать:</strong>{' '}{item.expectedResult ?? item.brief}</p>}
                 {!source && submission?.id === demoSubmission.id && <p className="demo-note">Пример разбора</p>}
                 <div className="case-status-row"><span className="status-badge" data-closed={!open}>{open ? 'Открыт для решений' : 'Приём закрыт'}</span>
                   {!!item.submittedCount && <span>Решений отправлено: {item.submittedCount}</span>}
@@ -317,6 +324,7 @@ function CaseMaterials({ jobCase }: { jobCase: Case }) {
     <h2>Задание</h2>
     <h3>Контекст и цель</h3><p className="case-copy">{jobCase.brief}</p>
     <h3>Ожидаемый результат</h3><p className="case-copy">{jobCase.expectedResult ?? jobCase.answerFormat.instructions}</p>
+    {jobCase.answerFormat.kind === 'unit-economics' && <UnitEconomicsSource />}
     <h3>Материалы и ограничения</h3>
     <Accordion type="multiple" defaultValue={jobCase.materials.slice(0, 1).map(({ id }) => id)}>
       {jobCase.materials.map((material) => <AccordionItem key={material.id} value={material.id}>
@@ -333,9 +341,14 @@ function CaseMaterials({ jobCase }: { jobCase: Case }) {
   </Card>
 }
 
+function CompanyCaseBanner({ jobCase }: { jobCase: Case }) {
+  const brand = companyCaseBrand(jobCase)
+  return brand ? <img className="company-case-banner" src={brand.banner} alt="" /> : null
+}
+
 function CasePreviewHeading({ jobCase }: { jobCase: Case }) {
-  return <div className="intro editor-intro"><p>{jobCase.role}</p><h1>{jobCase.title}</h1>
-    <p>{jobCase.companyName}{jobCase.durationMinutes > 0 && ' · ' + jobCase.durationMinutes + ' мин'}</p></div>
+  return <><CompanyCaseBanner jobCase={jobCase} /><div className="intro editor-intro"><p>{jobCase.role}</p><h1>{jobCase.title}</h1>
+    <p>{jobCase.companyName}{jobCase.durationMinutes > 0 && ' · ' + jobCase.durationMinutes + ' мин'}</p></div></>
 }
 
 function StudentCasePreview({ jobCase }: { jobCase: Case }) {
@@ -415,6 +428,7 @@ function EditorContents({ workspace, initialTab, source, draftAccess }: {
   const materials = <CaseMaterials jobCase={jobCase} />
 
   return <>
+    <CompanyCaseBanner jobCase={jobCase} />
     <div className="intro editor-intro">
       <p className="context">{jobCase.role}</p><h1>{jobCase.title}</h1>
       <div className="editor-meta"><span><BriefcaseBusiness size={17} aria-hidden="true" />{jobCase.companyName}</span><span><Clock3 size={17} aria-hidden="true" />{jobCase.durationMinutes} мин</span></div>

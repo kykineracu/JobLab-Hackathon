@@ -1,3 +1,5 @@
+import { isScenarioField } from '../../../supabase/functions/_shared/unit-economics'
+import { UnitEconomicsScenario } from './UnitEconomics'
 import { lazy, Suspense, type ReactNode } from 'react'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatFields, httpsLink, transitions } from '../../answer-formats'
@@ -56,6 +58,7 @@ export function AnswerView({ snapshot, location }: { snapshot: AnswerSnapshot; l
 
   return <div className="answer-snapshot">
     {kind === 'code' && <ReadOnlyCode source={fields.source ?? ''} location={location?.field === 'source' ? location : undefined} />}
+    {kind === 'unit-economics' && <UnitEconomicsScenario fields={fields} renderValue={renderField} />}
     {kind === 'analytics' && <>
       <Table>
         <TableHeader><TableRow><TableHead scope="col">Переход</TableHead><TableHead scope="col">Конверсия, %</TableHead><TableHead scope="col">Потери, %</TableHead></TableRow></TableHeader>
@@ -67,7 +70,7 @@ export function AnswerView({ snapshot, location }: { snapshot: AnswerSnapshot; l
       <Suspense fallback={null}><FunnelPreview fields={fields} /></Suspense>
     </>}
     <dl className="snapshot-fields">{formatFields[kind].filter(({ id }) =>
-      id !== 'source' && !id.endsWith('-conversion') && !id.endsWith('-loss') && fields[id]?.trim()
+      id !== 'source' && (kind !== 'unit-economics' || !isScenarioField(id)) && !id.endsWith('-conversion') && !id.endsWith('-loss') && fields[id]?.trim()
     ).map(({ id, label }) => {
       const link = id === 'prototype' && httpsLink(fields[id])
       return <div key={id}><dt>{label}</dt><dd className="answer-text">

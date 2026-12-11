@@ -77,30 +77,41 @@ function linkHost(url: string) {
   } catch { return null }
 }
 
-export function ResumeCard({ resume, heading = 'h2' }: { resume: ResumeData; heading?: 'h1' | 'h2' | 'h3' }) {
+export function ResumeCard({ resume, heading = 'h2', showIdentity = true }: {
+  resume: ResumeData; heading?: 'h1' | 'h2' | 'h3'; showIdentity?: boolean
+}) {
   const Heading = heading
   const name = resume.displayName || 'Студент JobLab'
+  const education = [resume.institution, resume.program, resume.graduation && 'Выпуск ' + resume.graduation].filter(Boolean)
+  const hasDetails = resume.about || education.length || resume.automaticSkills.length || resume.manualSkills.length || resume.links.length
+  if (!showIdentity && !hasDetails) return <p className="panel company-resume-empty">В резюме пока нет дополнительных сведений.</p>
   return <div className="portfolio-stack resume-content">
-    <header className="identity">
+    {showIdentity && <header className="identity">
       <ProfileImage name={name} image={resume.avatar} />
       <div><Heading>{name}</Heading>
         <p className="muted">{[resume.direction, resume.city, 'Уровень ' + resume.level].filter(Boolean).join(' · ')}</p></div>
-    </header>
-    {resume.about && <p className="case-copy">{resume.about}</p>}
-    {(resume.institution || resume.program || resume.graduation) && <div>
+    </header>}
+    {resume.about && <div>
+      {!showIdentity && <h3>О себе</h3>}
+      <p className="case-copy">{resume.about}</p>
+    </div>}
+    {education.length > 0 && <div>
       <h3>Образование</h3>
-      <p>{[resume.institution, resume.program, resume.graduation && 'Выпуск ' + resume.graduation].filter(Boolean).join(' · ')}</p>
+      <p>{education.join(' · ')}</p>
     </div>}
     <SkillTags label="Навыки по разборам" skills={resume.automaticSkills.map((id) => criterionLabels[id] ?? id)} />
     <SkillTags label="Ручные навыки · не подтверждены ИИ-разбором" skills={resume.manualSkills} />
-    {resume.links.length > 0 && <ul className="resume-links" aria-label="Контакты и ссылки">
-      {resume.links.map(({ kind, url }, index) => {
-        const host = linkHost(url)
-        return host && <li key={kind + url + index}>
-          <a href={url} target="_blank" rel="noreferrer">{linkLabels[kind]} · {host}</a>
-        </li>
-      })}
-    </ul>}
+    {resume.links.length > 0 && <div>
+      {!showIdentity && <h3>Контакты и ссылки</h3>}
+      <ul className="resume-links" aria-label="Контакты и ссылки">
+        {resume.links.map(({ kind, url }, index) => {
+          const host = linkHost(url)
+          return host && <li key={kind + url + index}>
+            <a href={url} target="_blank" rel="noreferrer">{linkLabels[kind]} · {host}</a>
+          </li>
+        })}
+      </ul>
+    </div>}
   </div>
 }
 

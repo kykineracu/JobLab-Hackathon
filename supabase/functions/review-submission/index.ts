@@ -36,6 +36,13 @@ function diagnostic(stage: string, code: string, startedAt: number, model?: Revi
   }))
 }
 
+function canUseFallback(error: unknown) {
+  if (!(error instanceof ModelError)) return false
+  if (error.code === 'rate_limit' || error.code === 'timeout') return true
+  const status = error.upstreamStatus
+  return error.code === 'upstream' && (status === undefined || status === 404 || status >= 500)
+}
+
 function elapsed(startedAt: number) {
   return Math.round(performance.now() - startedAt)
 }
@@ -147,7 +154,7 @@ Deno.serve(async (request) => {
       try {
         result = await attempt(primary, 'primary')
       } catch (error) {
-        if (!(error instanceof ModelError) || !['rate_limit', 'timeout'].includes(error.code) || !isReviewModel(fallback)) {
+        if (!canUseFallback(error) || !isReviewModel(fallback)) {
           throw error
         }
         result = await attempt(fallback, 'fallback')
