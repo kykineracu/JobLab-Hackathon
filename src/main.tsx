@@ -3,7 +3,7 @@ import { lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { getSupabaseConfig } from './supabase-config'
 import { animateButtonClick } from './button-glass'
-import { catalogLink, companyWorksLink, dashboardLink, profileLink, publicResumeLink } from './urls'
+import { catalogLink, companyWorksLink, dashboardLink, getHashSection, profileLink, publicResumeLink } from './urls'
 import './styles.css'
 
 const container = document.getElementById('root')
@@ -24,12 +24,11 @@ let showingLanding: boolean | undefined
 
 function renderRoute() {
   const { hash, pathname, search } = window.location
-  const section = hash.split('/')[0]
-  let decodedSection = section
-  try { decodedSection = decodeURI(section) } catch { /* Keep the raw hash if decoding fails. */ }
+  const section = getHashSection(hash)
 
   const landing = pathname.replace(/\/$/, '') === base + 'landing'
-    || (pathname === base && !appSections.has(decodedSection) && new URLSearchParams(search).get('login') !== '1')
+    || (pathname === base && !appSections.has(section) && new URLSearchParams(search).get('login') !== '1')
+  if (!landing && section === dashboardLink) void import('./StudentDashboard').catch(() => {})
   if (showingLanding === landing) return
   showingLanding = landing
   document.title = landing ? 'JobLab — рабочие кейсы для студентов' : appTitle

@@ -4,7 +4,9 @@ import type { FormEvent } from 'react'
 import { App, type DraftAccess } from './App'
 import { Button } from './components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from './components/ui/dialog'
+import { preloadDashboardData } from './dashboard-data'
 import { createJobLabSource, getSupabaseConnection, type JobLabSupabase } from './supabase'
+import { dashboardLink, getHashSection } from './urls'
 
 const connection = getSupabaseConnection()
 
@@ -89,6 +91,7 @@ function PilotWorkspace({ client, userId }: { client: JobLabSupabase; userId: st
   useEffect(() => {
     if (!userId) return
     let active = true
+    if (getHashSection(window.location.hash) === dashboardLink) preloadDashboardData(source)
     void source.getProfileRole().then((role) => {
       if (active) setDraftAccess(role ?? 'unassigned')
     }).catch(() => {

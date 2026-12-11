@@ -1,4 +1,4 @@
-import type { Case, Draft, Invitation, JobLabReader, PortfolioItem, Review, StudentProfile, Submission } from './contracts'
+import type { Case, Draft, Invitation, JobLabReader, PortfolioItem, Review, StudentProfile, StudentWork, Submission } from './contracts'
 
 export const demoProfile: StudentProfile = {
   displayName: 'Айдана',
@@ -69,6 +69,22 @@ export const demoPortfolioItem = {
   createdAt: '2026-11-12T08:25:00Z',
   sharedWithCompany: true,
 } satisfies PortfolioItem
+
+export const demoWork: StudentWork = {
+  submissionId: demoSubmission.id,
+  caseId: demoCase.id,
+  companyId: 'demo-company',
+  title: demoCase.title,
+  companyName: demoCase.companyName,
+  submittedAt: demoSubmission.submittedAt,
+  answer: demoSubmission.answer,
+  brief: demoCase.brief,
+  caseSlug: demoCase.slug,
+  skillCriteria: ['comparison'],
+  score: { earned: 6, possible: 10 },
+  status: 'ready',
+  portfolioItem: demoPortfolioItem,
+}
 
 export const demoInvitation = {
   id: 'invitation-repeat-orders',

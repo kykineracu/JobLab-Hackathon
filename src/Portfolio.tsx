@@ -10,29 +10,13 @@ import { Textarea } from './components/ui/textarea'
 import { AnswerView } from './components/cases/AnswerView'
 import { caseLink, reviewLink, solutionLink, studentWorksLink } from './urls'
 import type { Invitation, StudentProfile, StudentResume, StudentWork, Submission } from './contracts'
-import { demoCase, demoInvitation, demoPortfolioItem, demoProfile, demoSubmission } from './demo-data'
+import { demoInvitation, demoProfile, demoSubmission, demoWork } from './demo-data'
 import { SubmissionReview, criterionLabels, workDate } from './SubmissionReview'
 import type { JobLabSource } from './supabase'
 import { ResumeForm } from './Resume'
 import { studentLevel } from './student-progress'
 import './student-profile.css'
 import './work-detail.css'
-
-export const demoWork: StudentWork = {
-  submissionId: demoSubmission.id,
-  caseId: demoCase.id,
-  companyId: 'demo-company',
-  title: demoCase.title,
-  companyName: demoCase.companyName,
-  submittedAt: demoSubmission.submittedAt,
-  answer: demoSubmission.answer,
-  brief: demoCase.brief,
-  caseSlug: demoCase.slug,
-  skillCriteria: ['comparison'],
-  score: { earned: 6, possible: 10 },
-  status: 'ready',
-  portfolioItem: demoPortfolioItem,
-}
 
 function ProfileFields({ profile, email, source }: { profile: StudentProfile; email: string | null; source?: JobLabSource }) {
   const [fields, setFields] = useState(profile)

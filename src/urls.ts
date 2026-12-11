@@ -16,6 +16,11 @@ export const studentWorksLink = profileLink + '/работы'
 export const studentInvitationsLink = profileLink + '/приглашения'
 export const publicResumeLink = '#резюме'
 
+export function getHashSection(hash: string) {
+  const section = hash.split('/')[0]
+  try { return decodeURI(section) } catch { return section }
+}
+
 export function companyLink(section = '', companyId?: string) {
   return companyWorksLink + (section ? '/' + section : '') + (companyId ? '/' + companyId : '')
 }

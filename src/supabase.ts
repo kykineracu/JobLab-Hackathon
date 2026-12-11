@@ -215,14 +215,14 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
 
   return {
     userId,
-    async listCases() {
+    async listCases(includeCounts = true) {
       const [cases, counts] = await Promise.all([
         client.from('cases').select(catalogColumns).order('title').order('id'),
-        client.rpc('catalog_counts'),
+        includeCounts ? client.rpc('catalog_counts') : null,
       ])
       if (cases.error) throw cases.error
-      if (counts.error) throw counts.error
-      return cases.data.map((row) => mapCatalogCase(row, counts.data[row.id] ?? 0))
+      if (counts?.error) throw counts.error
+      return cases.data.map((row) => mapCatalogCase(row, counts?.data[row.id] ?? 0))
     },
     async getCase(slug) {
       const { data, error } = await client.from('cases').select(caseColumns).eq('slug', slug).maybeSingle()
@@ -436,7 +436,7 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
     },
   } satisfies JobLabReader & Record<string, unknown> & {
     userId: string | null
-    listCases(): Promise<CatalogCase[]>
+    listCases(includeCounts?: boolean): Promise<CatalogCase[]>
     getProfileRole(): Promise<ProfileRole | null>
     getStudentProfile(): Promise<{ profile: StudentProfile; email: string | null }>
     saveStudentProfile(profile: StudentProfile): Promise<StudentProfile>

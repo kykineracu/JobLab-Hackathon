@@ -2,11 +2,12 @@ import { useCallback, useState } from 'react'
 import { ArrowRight, CheckCircle2, ChevronRight, Clock3, FileText, FolderOpen, Mail, Trophy } from 'lucide-react'
 import { Button } from './components/ui/button'
 import { Progress } from './components/ui/progress'
+import { Skeleton } from './components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs'
 import { useWorkspaceLoad } from './use-workspace-load'
-import { PortfolioLoading, demoWork } from './Portfolio'
 import { cases as demoCases } from './catalog'
-import { demoInvitation } from './demo-data'
+import { loadDashboardData } from './dashboard-data'
+import { demoInvitation, demoWork } from './demo-data'
 import { listDemoActivity } from './demo-workspace'
 import type { Case, StudentProfile, StudentWork, SubmissionStatus } from './contracts'
 import { currentDraft, hasUnsubmittedDraft, studentLevel } from './student-progress'
@@ -83,10 +84,7 @@ export function StudentDashboard({ source, profile }: {
 }) {
   const load = useCallback(async () => {
     if (!source) return { cases: demoCases, activity: listDemoActivity(demoCases), works: [demoWork], invitations: [demoInvitation] }
-    const [cases, activity, works, invitations] = await Promise.all([
-      source.listCases(), source.listCaseActivity(), source.listStudentWorks(), source.listInvitations(),
-    ])
-    return { cases, activity, works, invitations }
+    return loadDashboardData(source)
   }, [source])
   const { data, error, reload } = useWorkspaceLoad(load, Boolean(source))
   const name = profile?.displayName.trim()
@@ -98,7 +96,8 @@ export function StudentDashboard({ source, profile }: {
     </header>
     {error ? <div className="dashboard-panel" role="alert">
       <p>Не удалось загрузить дашборд.</p><Button variant="outline" onClick={reload}>Повторить</Button>
-    </div> : !data ? <PortfolioLoading /> : <DashboardContents data={data} direction={profile?.direction.trim() ?? ''} source={source} />}
+    </div> : !data ? <div role="status"><span className="sr-only">Загружаем данные</span><Skeleton className="loading-panel" /></div>
+      : <DashboardContents data={data} direction={profile?.direction.trim() ?? ''} source={source} />}
   </div>
 }
 
