@@ -196,7 +196,11 @@ export function PortfolioLoading() {
 export function StudentPortfolio({ source, invitationsOnly = false, showWorks = false, onResumeSave }: {
   source?: JobLabSource; invitationsOnly?: boolean; showWorks?: boolean; onResumeSave?: () => void
 }) {
-  const [data, setData] = useState<StudentData | null>(source ? null : demoData)
+  const [data, setData] = useState<StudentData | null>(() => {
+    if (!source) return demoData
+    const invitations = invitationsOnly ? source.peekInvitations() : undefined
+    return invitations ? { works: [], invitations } : null
+  })
   const [error, setError] = useState(false)
   const [revision, setRevision] = useState(0)
   const storageKey = 'joblab:hidden-invitations:' + (source?.userId ?? 'demo')
@@ -254,10 +258,13 @@ export function StudentPortfolio({ source, invitationsOnly = false, showWorks = 
     {data.invitations.length > 0 && visibleInvitations.length === 0 && <p className="muted">Все обработанные приглашения скрыты.</p>}
     {[...visibleInvitations, ...(showHidden ? hiddenInvitations : [])].map((invitation) => <StudentInvitation key={invitation.id} invitation={invitation} source={source}
       hidden={hiddenIds.includes(invitation.id) && invitation.status !== 'sent'} onToggleHidden={toggleHidden}
-      onResponse={(id, status) => setData((current) => current && ({
-        ...current,
-        invitations: current.invitations.map((entry) => entry.id === id ? { ...entry, status } : entry),
-      }))} />)}
+      onResponse={(id, status) => {
+        setData((current) => current && ({
+          ...current,
+          invitations: current.invitations.map((entry) => entry.id === id ? { ...entry, status } : entry),
+        }))
+        setRevision((value) => value + 1)
+      }} />)}
     {hiddenInvitations.length > 0 && <div className="invitation-hidden-controls">
       <Button type="button" variant="outline" onClick={() => setShowHidden((value) => !value)}>{showHidden ? 'Скрыть обработанные' : `Показать скрытые (${hiddenInvitations.length})`}</Button>
       <p className="muted">Скрытые приглашения сохраняются только в этом браузере.</p>
@@ -272,8 +279,8 @@ export function StudentPortfolio({ source, invitationsOnly = false, showWorks = 
         <p>Кейсов с готовым разбором: {completed}</p>
       </div>}
     </div>
-    {error ? <p role="alert">Не удалось загрузить профиль. <Button variant="outline" onClick={() => setRevision((value) => value + 1)}>Повторить</Button></p>
-      : !data ? <PortfolioLoading /> : invitationsOnly ? invitationList : <Tabs defaultValue={showWorks ? 'works' : 'resume'} className="student-profile-tabs">
+    {error && <p role="alert">{invitationsOnly ? 'Не удалось загрузить приглашения.' : 'Не удалось загрузить профиль.'} <Button variant="outline" onClick={() => setRevision((value) => value + 1)}>Повторить</Button></p>}
+    {!data ? !error && <PortfolioLoading /> : invitationsOnly ? invitationList : <Tabs defaultValue={showWorks ? 'works' : 'resume'} className="student-profile-tabs">
         <TabsList className="student-profile-tab-list" aria-label="Разделы профиля">
           <TabsTrigger value="resume"><FileText aria-hidden="true" />{source && data.resume ? 'Резюме' : 'Данные профиля'}</TabsTrigger>
           <TabsTrigger value="works"><ClipboardList aria-hidden="true" />Завершённые работы</TabsTrigger>

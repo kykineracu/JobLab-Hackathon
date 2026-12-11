@@ -25,6 +25,8 @@ import { demoReceipts, getDemoDraft, getDemoSubmission, listDemoActivity } from 
 import type { Case, CaseActivity, Submission } from './contracts'
 import { cases as demoCases } from './catalog'
 import { demoProfile, demoSubmission } from './demo-data'
+import { loadDashboardData } from './dashboard-data'
+import { PortfolioReview, StudentPortfolio, WorkSharing } from './Portfolio'
 import { useWorkspaceLoad } from './use-workspace-load'
 import { ProfileImage, ResumeCard } from './Resume'
 import { StudentDashboard } from './StudentDashboard'
@@ -38,9 +40,6 @@ import { caseLink, catalogLink, companyLink, companyWorksLink, dashboardLink, pr
 
 const CaseFunnel = lazy(() => import('./components/cases/Funnel').then(({ CaseFunnel }) => ({ default: CaseFunnel })))
 const CompanyPortfolio = lazy(() => import('./Company').then(({ CompanyPortfolio }) => ({ default: CompanyPortfolio })))
-const PortfolioReview = lazy(() => import('./Portfolio').then(({ PortfolioReview }) => ({ default: PortfolioReview })))
-const StudentPortfolio = lazy(() => import('./Portfolio').then(({ StudentPortfolio }) => ({ default: StudentPortfolio })))
-const WorkSharing = lazy(() => import('./Portfolio').then(({ WorkSharing }) => ({ default: WorkSharing })))
 
 function trainingCover(role: string) {
   if (/разработ|javascript/i.test(role)) return 'javascript'
@@ -88,10 +87,11 @@ function Catalog({ source, query, setQuery, student, company }: {
   student: boolean
   company: boolean
 }) {
-  const [catalog, setCatalog] = useState<CatalogCase[] | 'error' | null>(() => source ? null : demoCases.map((item) => ({
+  const [catalog, setCatalog] = useState<CatalogCase[] | 'error' | null>(() => source ? source.peekCases() ?? null : demoCases.map((item) => ({
     ...item, submittedCount: demoReceipts(item.id).length + Number(item.id === demoSubmission.caseId),
   })))
-  const [activity, setActivity] = useState<CaseActivity[] | 'error'>(() => source ? [] : listDemoActivity(demoCases))
+  const [activity, setActivity] = useState<CaseActivity[] | 'error'>(() => source
+    ? (student ? source.peekCaseActivity() : undefined) ?? [] : listDemoActivity(demoCases))
   const [role, setRole] = useState('all')
   const [filter, setFilter] = useState<CatalogState>('all')
   const [origin, setOrigin] = useState('all')
@@ -107,7 +107,7 @@ function Catalog({ source, query, setQuery, student, company }: {
     if (!source) return
     let active = true
     void source.listCases().then((cases) => { if (active) setCatalog(cases) })
-      .catch(() => { if (active) setCatalog('error') })
+      .catch(() => { if (active) setCatalog((current) => current ?? 'error') })
     if (student) void source.listCaseActivity().then((entries) => { if (active) setActivity(entries) })
       .catch(() => { if (active) setActivity('error') })
     return () => { active = false }
@@ -505,7 +505,7 @@ function EditorContents({ workspace, initialTab, source, draftAccess }: {
                   {previous && <AttemptComparison earlier={previous} current={submission} />}</>}
               {previous && <a href={caseLink(jobCase.slug, previous.id)}>Открыть предыдущую попытку</a>}
               {(submission.status === 'ready' || (!jobCase.aiReviewEnabled && submission.status === 'pending')) && source && canEdit &&
-                <Suspense fallback={null}><WorkSharing key={submission.id} submissionId={submission.id} source={source} /></Suspense>}
+                <WorkSharing key={submission.id} submissionId={submission.id} source={source} />}
               {canEdit && !closed && !pending && !sending && status !== 'conflict' &&
                 <div className="answer-actions"><Button type="button" variant="outline" onClick={() => {
                   const hasNewDraft = status !== 'idle' && !sameSnapshot(snapshot, submission)
@@ -649,7 +649,14 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
     ] : studentNav.map((item) => ({ ...item, mobile: item.label }))
 
     return items.map(({ path, label, mobile: short, active, Icon }) => {
-      const link = <a key={path} href={path} aria-label={mobile ? undefined : label} aria-current={active ? 'page' : undefined}>
+      function prepare() {
+        if (!source || draftAccess !== 'student' || active) return
+        if (path === dashboardLink) void loadDashboardData(source).catch(() => {})
+        if (path === catalogLink) void source.listCases().catch(() => {})
+        if (path === studentInvitationsLink) void source.listInvitations().catch(() => {})
+      }
+      const link = <a key={path} href={path} aria-label={mobile ? undefined : label} aria-current={active ? 'page' : undefined}
+        onPointerEnter={prepare} onFocus={prepare}>
         <Icon size={mobile ? 20 : 18} aria-hidden="true" /><span>{mobile ? short : label}</span>
       </a>
       if (mobile) return link

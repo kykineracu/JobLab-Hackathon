@@ -6,7 +6,7 @@ import { Skeleton } from './components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs'
 import { useWorkspaceLoad } from './use-workspace-load'
 import { cases as demoCases } from './catalog'
-import { loadDashboardData } from './dashboard-data'
+import { loadDashboardData, peekDashboardData } from './dashboard-data'
 import { demoInvitation, demoWork } from './demo-data'
 import { listDemoActivity } from './demo-workspace'
 import type { Case, StudentProfile, StudentWork, SubmissionStatus } from './contracts'
@@ -86,7 +86,8 @@ export function StudentDashboard({ source, profile }: {
     if (!source) return { cases: demoCases, activity: listDemoActivity(demoCases), works: [demoWork], invitations: [demoInvitation] }
     return loadDashboardData(source)
   }, [source])
-  const { data, error, reload } = useWorkspaceLoad(load, Boolean(source))
+  const initialData = useCallback(() => source && peekDashboardData(source), [source])
+  const { data, error, reload } = useWorkspaceLoad(load, Boolean(source), initialData)
   const name = profile?.displayName.trim()
 
   return <div className="student-dashboard">
@@ -96,8 +97,9 @@ export function StudentDashboard({ source, profile }: {
     </header>
     {error ? <div className="dashboard-panel" role="alert">
       <p>Не удалось загрузить дашборд.</p><Button variant="outline" onClick={reload}>Повторить</Button>
-    </div> : !data ? <div role="status"><span className="sr-only">Загружаем данные</span><Skeleton className="loading-panel" /></div>
-      : <DashboardContents data={data} direction={profile?.direction.trim() ?? ''} source={source} />}
+    </div> : null}
+    {data ? <DashboardContents data={data} direction={profile?.direction.trim() ?? ''} source={source} />
+      : !error && <div role="status"><span className="sr-only">Загружаем данные</span><Skeleton className="loading-panel" /></div>}
   </div>
 }
 

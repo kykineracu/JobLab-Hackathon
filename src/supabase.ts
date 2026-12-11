@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { getSupabaseConfig } from './supabase-config'
+import { createWorkspaceRead } from './workspace-read'
 import type { AnswerSnapshot, Candidate, CandidateDetails, CaseActivity, CompanyCaseSettings, CompanyCaseWork, CompanyInvitation, CompanyProfile, Case, CaseProposal, CaseProposalInput, CompanyWork, CompanyWorkspace, DraftSave, Invitation, JobLabReader, ResumeCard, Review, StudentProfile, StudentResume, StudentWork, Submission, SubmissionStatus } from './contracts'
 
 type ProfileRole = 'student' | 'company'
@@ -203,7 +204,7 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
     return data as Functions[Name]['Returns']
   }
 
-  async function listStudentWorks(submissionId?: string) {
+  async function fetchStudentWorks(submissionId?: string) {
     if (!userId) return []
     const { data, error } = await client.rpc('student_portfolio', {
       p_expected_user_id: userId,
@@ -213,17 +214,43 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
     return data
   }
 
+  const cases = createWorkspaceRead(async () => {
+    const { data, error } = await client.from('cases').select(catalogColumns).order('title').order('id')
+    if (error) throw error
+    return data
+  })
+  const counts = createWorkspaceRead(async () => {
+    const { data, error } = await client.rpc('catalog_counts')
+    if (error) throw error
+    return data
+  })
+  const activity = createWorkspaceRead(async () => {
+    if (!userId) return []
+    const { data, error } = await client.rpc('case_activity', { p_expected_user_id: userId })
+    if (error) throw error
+    return data
+  })
+  const works = createWorkspaceRead(() => fetchStudentWorks())
+  const invitations = createWorkspaceRead(async () => {
+    if (!userId) return []
+    const { data, error } = await client.rpc('student_invitations', { p_expected_user_id: userId })
+    if (error) throw error
+    return data
+  })
+
   return {
     userId,
     async listCases(includeCounts = true) {
-      const [cases, counts] = await Promise.all([
-        client.from('cases').select(catalogColumns).order('title').order('id'),
-        includeCounts ? client.rpc('catalog_counts') : null,
-      ])
-      if (cases.error) throw cases.error
-      if (counts?.error) throw counts.error
-      return cases.data.map((row) => mapCatalogCase(row, counts?.data[row.id] ?? 0))
+      const [rows, totals] = await Promise.all([cases.read(), includeCounts ? counts.read() : undefined])
+      return rows.map((row) => mapCatalogCase(row, totals?.[row.id] ?? 0))
     },
+    peekCases() {
+      const totals = counts.peek()
+      return cases.peek()?.map((row) => mapCatalogCase(row, totals?.[row.id]))
+    },
+    peekCaseActivity: activity.peek,
+    peekStudentWorks: works.peek,
+    peekInvitations: invitations.peek,
     async getCase(slug) {
       const { data, error } = await client.from('cases').select(caseColumns).eq('slug', slug).maybeSingle()
       if (error) throw error
@@ -260,7 +287,9 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
       if (error) throw error
       return mapProfile(data)
     },
-    listStudentWorks,
+    listStudentWorks(submissionId?: string) {
+      return submissionId ? fetchStudentWorks(submissionId) : works.read()
+    },
     async listCompanyWorks() {
       if (!userId) return []
       const { data, error } = await client.rpc('company_portfolio', { p_expected_user_id: userId })
@@ -307,6 +336,7 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
         p_share_review: shareReview,
       })
       if (error) throw error
+      works.invalidate()
     },
     async recordCaseView(caseId: string) {
       await client.rpc('record_case_view', { p_case_id: caseId })
@@ -320,11 +350,15 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
     getCompanyWork(companyId: string, caseId: string, submissionId: string) {
       return accountRpc('company_work_detail', { p_expected_user_id: currentUser(), p_company_id: companyId, p_case_id: caseId, p_submission_id: submissionId })
     },
-    saveCompanyCase(companyId: string, caseId: string, fields: CompanyCaseSettings) {
-      return accountRpc('save_company_case', { p_expected_user_id: currentUser(), p_company_id: companyId, p_case_id: caseId, p_fields: fields })
+    async saveCompanyCase(companyId: string, caseId: string, fields: CompanyCaseSettings) {
+      const saved = await accountRpc('save_company_case', { p_expected_user_id: currentUser(), p_company_id: companyId, p_case_id: caseId, p_fields: fields })
+      cases.invalidate()
+      return saved
     },
-    saveCompanyProfile(companyId: string, fields: CompanyProfile) {
-      return accountRpc('save_company_profile', { p_expected_user_id: currentUser(), p_company_id: companyId, p_fields: fields })
+    async saveCompanyProfile(companyId: string, fields: CompanyProfile) {
+      const saved = await accountRpc('save_company_profile', { p_expected_user_id: currentUser(), p_company_id: companyId, p_fields: fields })
+      cases.invalidate()
+      return saved
     },
     getStudentResume() {
       return accountRpc('student_resume', { p_expected_user_id: currentUser() })
@@ -368,6 +402,7 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
         p_previous_submission_id: snapshot.previousSubmissionId ?? null,
       })
       if (error) throw error
+      activity.invalidate()
       return data
     },
     async submitAnswer(caseId, snapshot, requestId, draftVersion) {
@@ -382,17 +417,17 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
           p_draft_version: draftVersion,
         })
       if (error) throw error
+      activity.invalidate()
+      works.invalidate()
+      counts.invalidate()
       return data
     },
-    async listCaseActivity() {
-      if (!userId) return []
-      const { data, error } = await client.rpc('case_activity', { p_expected_user_id: userId })
-      if (error) throw error
-      return data
-    },
+    listCaseActivity: activity.read,
     async requestReview(submissionId) {
       if (!userId) throw new Error('A student session is required')
       const { error } = await client.functions.invoke('review-submission', { body: { submission_id: submissionId } })
+      activity.invalidate()
+      works.invalidate()
       if (error) throw error
     },
     async getSubmission(submissionId) {
@@ -411,7 +446,7 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
       return data ? mapSubmission(data) : null
     },
     async getPortfolioItem(submissionId) {
-      const [work] = await listStudentWorks(submissionId)
+      const [work] = await fetchStudentWorks(submissionId)
       return work?.portfolioItem ?? null
     },
     async listCompanyInvitations() {
@@ -426,14 +461,10 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
         p_expected_user_id: userId, p_invitation_id: invitationId, p_status: status,
       })
       if (error) throw error
+      invitations.invalidate()
       return data
     },
-    async listInvitations() {
-      if (!userId) return []
-      const { data, error } = await client.rpc('student_invitations', { p_expected_user_id: userId })
-      if (error) throw error
-      return data
-    },
+    listInvitations: invitations.read,
   } satisfies JobLabReader & Record<string, unknown> & {
     userId: string | null
     listCases(includeCounts?: boolean): Promise<CatalogCase[]>

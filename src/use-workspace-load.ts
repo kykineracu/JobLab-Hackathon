@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
-export function useWorkspaceLoad<T>(load: () => Promise<T>, refresh = false) {
-  const [data, setData] = useState<T>()
+export function useWorkspaceLoad<T>(load: () => Promise<T>, refresh = false, initialData?: () => T | undefined) {
+  const [data, setData] = useState<T | undefined>(initialData)
   const [error, setError] = useState(false)
   const [revision, setRevision] = useState(0)
 
@@ -16,7 +16,7 @@ export function useWorkspaceLoad<T>(load: () => Promise<T>, refresh = false) {
         setError(false)
       }).catch(() => {
         if (!active || request !== sequence) return
-        setData(undefined)
+        if (!initialData) setData(undefined)
         setError(true)
       })
     }
@@ -29,7 +29,7 @@ export function useWorkspaceLoad<T>(load: () => Promise<T>, refresh = false) {
       window.removeEventListener('focus', update)
       window.clearInterval(timer)
     }
-  }, [load, refresh, revision])
+  }, [load, refresh, revision, initialData])
 
   return { data, error, reload: () => setRevision((value) => value + 1) }
 }
