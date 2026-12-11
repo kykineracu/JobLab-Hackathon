@@ -12,7 +12,15 @@ import './landing.css'
 
 const base = import.meta.env.BASE_URL
 const catalog = base + catalogLink
-const fullCase = (slug: string) => base + caseLink(slug)
+const hostedCaseSlugs = {
+  'mobile-funnel': 'mobile-checkout-funnel',
+  'delivery-price': 'delivery-fee-js',
+  'delivery-screen': 'orbis-auto-editing',
+} as const
+type LandingCaseSlug = keyof typeof hostedCaseSlugs
+
+const caseSlug = (slug: LandingCaseSlug, canSignIn: boolean) => canSignIn ? hostedCaseSlugs[slug] : slug
+const fullCase = (slug: LandingCaseSlug, canSignIn: boolean) => base + caseLink(caseSlug(slug, canSignIn))
 const examples = {
   marketing: {
     slug: 'mobile-funnel',
@@ -30,12 +38,18 @@ const examples = {
     strength: 'Пример проверяет обе стороны границы бесплатной доставки.',
     improvement: 'Определи, что функция должна вернуть для пустой корзины или отрицательной суммы.',
   },
-}
+} as const
 type Track = keyof typeof examples
 type DeviceScreen = 'catalog' | 'case' | 'review'
-const practiceCases = ['mobile-funnel', 'delivery-price', 'delivery-screen'].flatMap((slug) =>
-  cases.filter((item) => item.slug === slug),
-)
+function getPracticeCases(canSignIn: boolean) {
+  const slugs = Object.keys(hostedCaseSlugs) as LandingCaseSlug[]
+  return slugs.flatMap((artwork) =>
+    cases.filter((item) => item.slug === caseSlug(artwork, canSignIn)).map((item) => ({ item, artwork })),
+  )
+}
+
+type PracticeCases = ReturnType<typeof getPracticeCases>
+
 const nav = [['#portfolio', 'Пример работы'], ['#cases', 'Кейсы'], ['#mobile', 'Приложение']]
 const trustedCompanies = [
   ['Orbis', 'orbis'],
@@ -45,16 +59,16 @@ const trustedCompanies = [
   ['FINCA Bank', 'finca'],
   ['Top Market', 'top-market'],
 ] as const
-function LandingCases() {
+function LandingCases({ practiceCases }: { practiceCases: PracticeCases }) {
   return <section className="lp-section" id="cases" aria-labelledby="lp-cases-heading">
     <div className="lp-section-heading">
       <h2 id="lp-cases-heading">Кейсы для практики</h2>
     </div>
     <div className="lp-case-grid">
-      {practiceCases.map((item) => <a href={fullCase(item.slug)} key={item.id}>
+      {practiceCases.map(({ item, artwork }) => <a href={base + caseLink(item.slug)} key={item.id}>
         <div className="lp-case-cover">
-          <div className="lp-case-art" data-case={item.slug} aria-hidden="true" />
-          {item.slug === 'delivery-screen' && <img className="lp-case-object" src={base + 'images/landing-wireframe-3d.webp'}
+          <div className="lp-case-art" data-case={artwork} aria-hidden="true" />
+          {artwork === 'delivery-screen' && <img className="lp-case-object" src={base + 'images/landing-wireframe-3d.webp'}
             width={256} height={256} alt="" loading="lazy" decoding="async" />}
           <span className="lp-case-badge">{item.role}</span>
         </div>
@@ -106,7 +120,7 @@ function Review({ track }: { track: Track }) {
   </div>
 }
 
-function Device({ screen }: { screen: DeviceScreen }) {
+function Device({ screen, practiceCases }: { screen: DeviceScreen, practiceCases: PracticeCases }) {
   return <div className="lp-phone">
     <img className="lp-phone-frame" src={base + 'images/landing-phone-frame.jpg'} width={736} height={1450} alt="" />
     <div className="lp-phone-screen">
@@ -114,7 +128,7 @@ function Device({ screen }: { screen: DeviceScreen }) {
       <div className="lp-phone-body" key={screen}>
         {screen === 'catalog' ? <>
           <h3>Каталог кейсов</h3>
-          {practiceCases.slice(0, 2).map((item) => <article key={item.id}><small>{item.role}</small><strong>{item.title}</strong><span>{item.durationMinutes} мин</span></article>)}
+          {practiceCases.slice(0, 2).map(({ item }) => <article key={item.id}><small>{item.role}</small><strong>{item.title}</strong><span>{item.durationMinutes} мин</span></article>)}
         </> : screen === 'case' ? <>
           <span className="lp-phone-tag">Учебный кейс</span>
           <h3>Где теряются покупатели?</h3>
@@ -131,7 +145,7 @@ function Device({ screen }: { screen: DeviceScreen }) {
   </div>
 }
 
-function Demo() {
+function Demo({ canSignIn }: { canSignIn: boolean }) {
   const [track, setTrack] = useState<Track>('marketing')
   const [drafts, setDrafts] = useState<Record<Track, string>>({ marketing: '', code: '' })
   const [panel, setPanel] = useState('materials')
@@ -180,7 +194,7 @@ function Demo() {
             </div>
           </TabsContent>
           <TabsContent value="review"><Review track={track} /><p>Персональный разбор доступен в полном кейсе, если он включён.</p>
-            <Button asChild><a href={fullCase(example.slug)}>Открыть полный кейс <ArrowRight size={16} /></a></Button>
+            <Button asChild><a href={fullCase(example.slug, canSignIn)}>Открыть полный кейс <ArrowRight size={16} /></a></Button>
           </TabsContent>
       </Tabs>
   </section>
@@ -192,7 +206,7 @@ const mobileViews = [
   { screen: 'review', title: 'Разбор', summary: 'Посмотри сильные стороны решения и рекомендации по улучшению.', icon: ClipboardCheck },
 ] as const
 
-function MobilePreview({ apk }: { apk?: string }) {
+function MobilePreview({ apk, practiceCases }: { apk?: string, practiceCases: PracticeCases }) {
   const [screen, setScreen] = useState<DeviceScreen>('catalog')
 
   return <section className="lp-section lp-mobile" id="mobile" aria-labelledby="lp-mobile-title">
@@ -220,7 +234,7 @@ function MobilePreview({ apk }: { apk?: string }) {
     </div>
     <figure className="lp-device-preview" aria-label="Превью мобильного интерфейса">
       <img className="lp-device-accent lp-device-folder" src={base + 'images/landing-folder-3d.webp'} width={224} height={224} alt="" loading="lazy" decoding="async" />
-      <div className="lp-device-layer"><Device screen={screen} /></div>
+      <div className="lp-device-layer"><Device screen={screen} practiceCases={practiceCases} /></div>
       <img className="lp-device-accent lp-device-check" src={base + 'images/landing-check-3d.webp'} width={224} height={224} alt="" loading="lazy" decoding="async" />
     </figure>
   </section>
@@ -232,6 +246,7 @@ export function LandingPage({ canSignIn }: { canSignIn: boolean }) {
   const login = canSignIn ? base + '?login=1' + catalogLink : catalog
   const employer = base + (canSignIn ? '?login=1' : '') + companyWorksLink
   const apk = import.meta.env.VITE_ANDROID_APK_URL?.trim()
+  const practiceCases = getPracticeCases(canSignIn)
   const faq = [
     ['Как проходит работа с кейсом?', 'Выбери задачу, изучи материалы и напиши решение. Для кейсов с разбором после отправки можно посмотреть обратную связь и добавить работу в портфолио.'],
     ['Нужен ли аккаунт?', 'Демо и каталог доступны без входа. Аккаунт нужен для сохранения и отправки решения.'],
@@ -265,7 +280,7 @@ export function LandingPage({ canSignIn }: { canSignIn: boolean }) {
               <a className="lp-text-link" href="#cases">Смотреть кейсы <ArrowRight size={16} aria-hidden="true" /></a>
             </div>
           </div>
-          <Demo />
+          <Demo canSignIn={canSignIn} />
         </div>
       </section>
       <TrustedCompanies />
@@ -289,13 +304,13 @@ export function LandingPage({ canSignIn }: { canSignIn: boolean }) {
                 <TabsContent value="solution"><pre><code>{examples.code.answer}</code></pre></TabsContent>
                 <TabsContent value="feedback"><p>{examples.code.strength} {examples.code.improvement}</p></TabsContent>
               </Tabs>
-              <a className="lp-text-link" href={fullCase('delivery-price')}>Открыть полный кейс <ArrowRight size={16} aria-hidden="true" /></a>
+              <a className="lp-text-link" href={fullCase('delivery-price', canSignIn)}>Открыть полный кейс <ArrowRight size={16} aria-hidden="true" /></a>
             </div>
           </div>
         </div>
       </section>
-      <LandingCases />
-      <MobilePreview apk={apk} />
+      <LandingCases practiceCases={practiceCases} />
+      <MobilePreview apk={apk} practiceCases={practiceCases} />
       <section className="lp-section lp-split lp-faq-section" id="faq">
         <div className="lp-section-heading"><h2>Частые вопросы</h2></div>
         <Accordion.Root type="single" collapsible className="lp-faq">
