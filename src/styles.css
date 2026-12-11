@@ -114,8 +114,6 @@ button:not(:disabled), summary { cursor: pointer; }
 .search input { min-width: 0; flex: 1; min-height: var(--target); color: var(--foreground); }
 .search input:focus-visible { outline: none; }
 .search:focus-within { border-color: var(--ring); box-shadow: 0 0 0 1px var(--ring); }
-.student { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; font-size: var(--text-ui); }
-.student-badge { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--primary-deep); background: var(--secondary); }
 .account-control { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-ui); }
 .login-dialog { max-height: 85dvh; overflow: auto; }
 .login-form, .login-form label, .profile-form, .profile-form label { display: grid; gap: var(--space-4); }
@@ -323,7 +321,6 @@ summary { min-height: var(--target); padding-block: var(--space-2); color: var(-
   .sidebar nav a { font-size: 13px; }
   .topbar-label { font-size: 13px; }
   .case-card { padding: var(--space-4); }
-  .student > span:last-child { display: none; }
   .case-grid { grid-template-columns: minmax(0, 1fr); }
   .answer-actions > * { width: 100%; }
 }

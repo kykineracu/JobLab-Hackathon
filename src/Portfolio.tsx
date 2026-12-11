@@ -9,18 +9,13 @@ import { Textarea } from './components/ui/textarea'
 import { AnswerView } from './components/cases/AnswerView'
 import { caseLink, profileLink, reviewLink, solutionLink } from './urls'
 import type { Invitation, StudentProfile, StudentResume, StudentWork, Submission } from './contracts'
-import { demoCase, demoInvitation, demoPortfolioItem, demoSubmission } from './demo-data'
+import { demoCase, demoInvitation, demoPortfolioItem, demoProfile, demoSubmission } from './demo-data'
 import { SubmissionReview, criterionLabels, workDate } from './SubmissionReview'
 import type { JobLabSource } from './supabase'
 import { ResumeForm } from './Resume'
+import { studentLevel } from './student-progress'
 
-const demoProfile: StudentProfile = {
-  displayName: 'Айдана',
-  direction: 'Аналитика продукта',
-  openToInternship: false,
-}
-
-const demoWork: StudentWork = {
+export const demoWork: StudentWork = {
   submissionId: demoSubmission.id,
   caseId: demoCase.id,
   companyId: 'demo-company',
@@ -202,7 +197,9 @@ export function PortfolioLoading() {
   return <div role="status"><span className="sr-only">Загружаем данные</span><Skeleton className="loading-panel" /></div>
 }
 
-export function StudentPortfolio({ source, invitationsOnly = false }: { source?: JobLabSource; invitationsOnly?: boolean }) {
+export function StudentPortfolio({ source, invitationsOnly = false, onResumeSave }: {
+  source?: JobLabSource; invitationsOnly?: boolean; onResumeSave?: () => void
+}) {
   const [data, setData] = useState<StudentData | null>(source ? null : demoData)
   const [error, setError] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -237,7 +234,7 @@ export function StudentPortfolio({ source, invitationsOnly = false }: { source?:
   }, [source, revision, invitationsOnly])
 
   const completed = new Set(data?.works.filter((work) => work.status !== 'pending').map((work) => work.caseId)).size
-  const level = completed >= 6 ? 3 : completed >= 3 ? 2 : 1
+  const { level } = studentLevel(completed)
 
   const invitationList = data && <Card className="panel">
     {!invitationsOnly && <h2>Приглашения</h2>}
@@ -258,7 +255,7 @@ export function StudentPortfolio({ source, invitationsOnly = false }: { source?:
       : !data ? <PortfolioLoading /> : invitationsOnly ? invitationList : <div className="portfolio-layout">
         <div className="portfolio-stack">
           {source && data.resume
-            ? <ResumeForm resume={data.resume} email={data.email ?? null} source={source} roles={data.roles ?? []} />
+            ? <ResumeForm resume={data.resume} email={data.email ?? null} source={source} roles={data.roles ?? []} onSave={onResumeSave} />
             : <ProfileFields profile={data.profile ?? demoProfile} email={data.email ?? null} />}
           {invitationList}
         </div>

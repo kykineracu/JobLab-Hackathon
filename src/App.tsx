@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowDown, ArrowLeft, ArrowRight, BriefcaseBusiness, Check, Clock3, FileText, FolderOpen, Grid2X2, GraduationCap, LayoutDashboard, List, Mail, PanelLeftClose, PanelLeftOpen, Search, SlidersHorizontal, UserRound, UsersRound } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, BriefcaseBusiness, Check, Clock3, FileText, FolderOpen, Grid2X2, GraduationCap, LayoutDashboard, List, Mail, PanelLeftClose, PanelLeftOpen, Search, SlidersHorizontal, UsersRound } from 'lucide-react'
 import { ToggleGroup } from 'radix-ui'
 import { Button } from '@/components/ui/button'
 import { CatalogSelect } from '@/components/ui/catalog-select'
@@ -18,19 +18,21 @@ import { toast } from 'sonner'
 import { AnswerFields } from './components/cases/AnswerFields'
 import { AnswerView } from './components/cases/AnswerView'
 import { answerChecklist, initialSnapshot, sameSnapshot } from './answer-formats'
-import { demoDraftKey, demoReceipts, getDemoDraft, getDemoSubmission, listDemoActivity, readStored } from './demo-workspace'
-import type { AnswerSnapshot, Case, CaseActivity, Submission } from './contracts'
+import { demoReceipts, getDemoDraft, getDemoSubmission, listDemoActivity } from './demo-workspace'
+import type { Case, CaseActivity, Submission } from './contracts'
 import { cases as demoCases } from './catalog'
-import { demoSubmission } from './demo-data'
+import { demoProfile, demoSubmission } from './demo-data'
 import { PortfolioReview, StudentPortfolio, WorkSharing } from './Portfolio'
 import { CompanyPortfolio, useWorkspaceLoad } from './Company'
 import { ProfileImage, ResumeCard } from './Resume'
+import { StudentDashboard } from './StudentDashboard'
+import { currentDraft, hasUnsubmittedDraft } from './student-progress'
 import { AttemptComparison, SubmissionReview, workDate as date } from './SubmissionReview'
 import type { JobLabSource } from './supabase'
 import { useCaseAnswer } from './use-case-answer'
 import { useCatalogMotion } from './use-catalog-motion'
 import { loadWorkspace, type Workspace } from './workspace'
-import { caseLink, catalogLink, companyLink, companyWorksLink, profileLink, publicResumeLink, studentInvitationsLink } from './urls'
+import { caseLink, catalogLink, companyLink, companyWorksLink, dashboardLink, profileLink, publicResumeLink, studentInvitationsLink } from './urls'
 
 const CaseFunnel = lazy(() => import('./components/cases/Funnel').then(({ CaseFunnel }) => ({ default: CaseFunnel })))
 
@@ -107,12 +109,9 @@ function Catalog({ source, query, setQuery, student }: {
   const byCase = new Map((activity === 'error' ? [] : activity).map((item) => [item.caseId, item]))
   const entries = cases.map((item) => {
     const activity = byCase.get(item.id)
-    const local = student || !source
-      ? readStored<AnswerSnapshot & { updatedAt?: string }>(demoDraftKey(item.id) + ':' + (source?.userId ?? 'demo'), 'sessionStorage')
-      : null
-    const draft = local ?? activity?.draft
+    const draft = student || !source ? currentDraft(item.id, activity, source?.userId) : activity?.draft
     const submission = activity?.submission
-    const state: CatalogState = draft?.answer.trim() && !sameSnapshot(draft, submission)
+    const state: CatalogState = hasUnsubmittedDraft(draft, submission)
       ? 'draft' : submission?.status === 'ready' ? 'ready' : submission ? 'submitted' : 'new'
     return { item, draft, state, submission }
   })
@@ -543,8 +542,13 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
   const isCompany = draftAccess === 'company'
   const isLoadingRole = draftAccess === 'loading'
   const canViewProfile = draftAccess === 'student' || draftAccess === 'demo'
-  const isCatalog = !isCompany && !slug && !isProfile && !isCompanyWorks && !isLoadingRole
+  const isDashboard = section === dashboardLink
+  const isCatalog = !isCompany && !slug && !isProfile && !isDashboard && !isCompanyWorks && !isLoadingRole
   const companyId = isCompanyWorks ? detail : undefined
+  const loadResume = useCallback(() => draftAccess === 'student' && source && !isPublicResume
+    ? source.getStudentResume() : Promise.resolve(null), [draftAccess, source, isPublicResume])
+  const { data: resume, reload: reloadResume } = useWorkspaceLoad(loadResume)
+  const studentProfile = !source ? demoProfile : resume ?? undefined
 
   useEffect(() => {
     if (isCompany && !isCompanyWorks && !isPublicResume) window.location.replace(companyLink())
@@ -592,13 +596,16 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
     { path: 'приглашения', label: 'Приглашения', mobile: 'Приглашения', Icon: Mail },
   ]
   const studentNav = [
+    ...(canViewProfile ? [{ path: dashboardLink, label: 'Dashboard', active: isDashboard, Icon: LayoutDashboard }] : []),
     { path: catalogLink, label: 'Кейсы', active: isCatalog || Boolean(slug), Icon: FolderOpen },
-    ...(canViewProfile ? [
-      { path: profileLink, label: 'Профиль', active: isProfile && page !== 'приглашения', Icon: UserRound },
-      { path: studentInvitationsLink, label: 'Приглашения', active: route === studentInvitationsLink, Icon: Mail },
-    ] : []),
+    ...(canViewProfile ? [{ path: studentInvitationsLink, label: 'Приглашения', active: route === studentInvitationsLink, Icon: Mail }] : []),
   ]
   const sidebarToggleLabel = sidebarCollapsed ? 'Развернуть сайдбар' : 'Свернуть сайдбар'
+  const profileActive = isProfile && page !== 'приглашения'
+  const avatarLink = canViewProfile && <a className="student-profile-link" href={profileLink}
+    aria-label="Профиль" aria-current={profileActive ? 'page' : undefined}>
+    <ProfileImage name={studentProfile?.displayName ?? ''} image={resume?.avatar} />
+  </a>
 
   function links(mobile: boolean) {
     if (isLoadingRole) return null
@@ -624,37 +631,46 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
   return <TooltipProvider><Toaster /><div className="app-shell" data-sidebar-collapsed={sidebarCollapsed}>
     <a className="skip" href="#main-content" onClick={(event) => { event.preventDefault(); content.current?.focus() }}>К содержанию</a>
     <aside className="sidebar">
-      <Brand href={isCompany ? companyLink('обзор', companyId) : catalogLink} />
+      <Brand href={isCompany ? companyLink('обзор', companyId) : canViewProfile ? dashboardLink : catalogLink} />
       <button type="button" className="brand sidebar-brand" aria-label={sidebarToggleLabel} title={sidebarToggleLabel}
         aria-controls="sidebar-navigation" aria-expanded={!sidebarCollapsed} onClick={toggleSidebar}>
         <BrandImage alt="" />
         {sidebarCollapsed ? <PanelLeftOpen size={21} aria-hidden="true" /> : <PanelLeftClose size={21} aria-hidden="true" />}
       </button>
       <nav id="sidebar-navigation" aria-label="Основная навигация">{links(false)}</nav>
+      {canViewProfile && <div className="sidebar-profile">
+        <Tooltip delayDuration={180}>
+          <TooltipTrigger asChild>{avatarLink}</TooltipTrigger>
+          <TooltipContent side="right" sideOffset={10}>Профиль студента</TooltipContent>
+        </Tooltip>
+      </div>}
     </aside>
     <div className="app-body">
       <header className="topbar">
         <span className="topbar-label">{isCatalog ? 'Практика' : isCompany ? 'Работодателю' : 'Рабочее пространство'}</span>
         {isCatalog && <label className="search"><Search size={19} aria-hidden="true" /><span className="sr-only">Поиск по кейсам</span><input ref={searchInput} type="search" placeholder="Поиск по кейсам" value={query} onChange={(event) => setQuery(event.target.value)} /></label>}
-        <div className="topbar-account"><ThemeToggle />{accountControl ?? <span className="student"><span className="student-badge" aria-hidden="true">С</span><span>Студент</span></span>}</div>
+        <div className="topbar-account"><ThemeToggle />{accountControl}</div>
       </header>
       <main id="main-content" className="main-content" ref={content} tabIndex={-1}>
         {isLoadingRole ? <Loading label="Загружаем профиль" />
           : isCompany && source ? <CompanyPortfolio key={route} route={isCompanyWorks ? route.split('/').slice(1) : []} source={source}
             renderPreview={(jobCase) => <StudentCasePreview key={jobCase.id} jobCase={jobCase} />} />
+            : isDashboard && canViewProfile ? <StudentDashboard source={source} profile={studentProfile} />
             : isProfile && canViewProfile ? ((page === 'разбор' || page === 'решение') && detail
               ? <PortfolioReview key={detail + page} submissionId={detail} source={source} solutionOnly={page === 'решение'} />
-              : <StudentPortfolio key={page === 'приглашения' ? 'invitations' : 'profile'} source={source} invitationsOnly={page === 'приглашения'} />)
-              : isProfile || isCompanyWorks ? <p>{draftAccess === 'guest'
+              : <StudentPortfolio key={page === 'приглашения' ? 'invitations' : 'profile'} source={source}
+                invitationsOnly={page === 'приглашения'} onResumeSave={reloadResume} />)
+              : isProfile || isDashboard || isCompanyWorks ? <p>{draftAccess === 'guest'
                 ? 'Войдите в пилотный аккаунт, чтобы открыть раздел.'
                 : draftAccess === 'error' ? draftMessages.error : 'Раздел недоступен для вашего аккаунта.'}</p>
                 : slug ? <Editor key={route} slug={slug} initialTab={detail === 'review' ? 'review' : 'answer'} submissionId={detail === 'review' ? submissionId : undefined} source={source} draftAccess={draftAccess} />
                   : <Catalog key={draftAccess} student={draftAccess === 'student'} source={source} query={query} setQuery={setQuery} />}
       </main>
     </div>
-    <nav className="mobile-nav" aria-label="Навигация на телефоне">
+    <nav className="mobile-nav" data-student={canViewProfile || undefined} aria-label="Навигация на телефоне">
       {links(true)}
       {!isCompany && !isLoadingRole && <button type="button" onClick={openSearch}><Search size={20} aria-hidden="true" /><span>Поиск</span></button>}
+      {avatarLink}
     </nav>
   </div></TooltipProvider>
 }

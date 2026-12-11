@@ -1,4 +1,5 @@
 export const catalogLink = '#кейсы'
+export const dashboardLink = '#дашборд'
 export const profileLink = '#профиль'
 export const companyWorksLink = '#работы'
 

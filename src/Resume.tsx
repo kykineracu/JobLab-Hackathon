@@ -107,8 +107,8 @@ export function ResumeCard({ resume, heading = 'h2' }: { resume: ResumeData; hea
 
 type TextField = 'displayName' | 'city' | 'direction' | 'institution' | 'program'
 
-export function ResumeForm({ resume, email, roles, source }: {
-  resume: StudentResume; email: string | null; roles: string[]; source: JobLabSource
+export function ResumeForm({ resume, email, roles, source, onSave }: {
+  resume: StudentResume; email: string | null; roles: string[]; source: JobLabSource; onSave?: () => void
 }) {
   const [fields, setFields] = useState(resume)
   const [skill, setSkill] = useState('')
@@ -145,6 +145,7 @@ export function ResumeForm({ resume, email, roles, source }: {
       setSavedLink(saved.publicEnabled ? saved.publicToken : null)
       setCopy(null)
       setStatus('saved')
+      onSave?.()
     } catch {
       setStatus('error')
     }

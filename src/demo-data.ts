@@ -1,4 +1,10 @@
-import type { Case, Draft, Invitation, JobLabReader, PortfolioItem, Review, Submission } from './contracts'
+import type { Case, Draft, Invitation, JobLabReader, PortfolioItem, Review, StudentProfile, Submission } from './contracts'
+
+export const demoProfile: StudentProfile = {
+  displayName: 'Айдана',
+  direction: 'Аналитика продукта',
+  openToInternship: false,
+}
 
 export const demoCase = {
   id: 'case-repeat-orders',
