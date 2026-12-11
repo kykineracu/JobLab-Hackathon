@@ -116,6 +116,8 @@ select is(public.send_candidate_invitation(auth.uid(),'7e010000-0000-4000-8000-0
 
 set local request.jwt.claim.sub = '7e000000-0000-4000-8000-000000000004';
 select is(public.student_invitations(auth.uid()) #>> '{0,companyName}','Case Owner','the student sees the invitation without a case');
+select is(public.student_invitation_company(auth.uid(),current_setting('joblab.test.pool_invitation')::uuid),
+  null::jsonb,'the invitation profile is unavailable before acceptance');
 select is(public.respond_work_invitation(auth.uid(),current_setting('joblab.test.pool_invitation')::uuid,'accepted'),'accepted','the student can respond');
 select lives_ok($$select public.save_student_resume(auth.uid(),public.student_resume(auth.uid())
   || '{"publicEnabled":false,"openToInternship":false}'::jsonb)$$,'the student can disable both visibility channels');
@@ -193,5 +195,40 @@ select isnt(public.send_candidate_invitation(auth.uid(),'7e010000-0000-4000-8000
   'the employer can send a new invitation while preserving the cancellation history');
 select is(public.cancel_company_invitation(auth.uid(),'7e010000-0000-4000-8000-000000000001',
   current_setting('joblab.test.pool_invitation')::uuid),'accepted','the sender cannot undo an invitation already accepted');
+select set_config('joblab.test.company_contact_fields',
+  '{"name":"Case Owner","logo":null,"industry":"Technology","description":"A company profile","city":"Bishkek",
+    "website":"https://company.example.invalid","contactName":"Recruiting","contactEmail":"hr@example.invalid",
+    "contactPhone":"+996 000 000 000"}',true);
+select lives_ok($$select public.save_company_profile(auth.uid(),'7e010000-0000-4000-8000-000000000001',
+  current_setting('joblab.test.company_contact_fields')::jsonb)$$,'the company can save a private contact');
+select is(public.company_dashboard(auth.uid()) #>> '{0,shareContactsWithInvitees}','false',
+  'company contact sharing is disabled by default');
+set local request.jwt.claim.sub = '7e000000-0000-4000-8000-000000000004';
+select is(public.student_invitation_company(auth.uid(),current_setting('joblab.test.pool_invitation')::uuid)->>'website',
+  'https://company.example.invalid','the recipient can open the company website after accepting');
+select is(public.student_invitation_company(auth.uid(),current_setting('joblab.test.pool_invitation')::uuid)->'contact',
+  'null'::jsonb,'existing private contact details stay private');
+set local request.jwt.claim.sub = '7e000000-0000-4000-8000-000000000002';
+select lives_ok($$select public.save_company_profile(auth.uid(),'7e010000-0000-4000-8000-000000000001',
+  current_setting('joblab.test.company_contact_fields')::jsonb || '{"shareContactsWithInvitees":true}'::jsonb)$$,
+  'a company member can enable contact sharing');
+select is(public.company_dashboard(auth.uid()) #>> '{0,shareContactsWithInvitees}','true','the company can read its choice');
+set local request.jwt.claim.sub = '7e000000-0000-4000-8000-000000000004';
+select is(public.student_invitation_company(auth.uid(),current_setting('joblab.test.pool_invitation')::uuid) #>> '{contact,email}',
+  'hr@example.invalid','the accepted recipient can read the opted-in email');
+select is(public.student_invitation_company(auth.uid(),current_setting('joblab.test.pool_invitation')::uuid) #>> '{contact,phone}',
+  '+996 000 000 000','the accepted recipient can read the opted-in phone');
+set local request.jwt.claim.sub = '7e000000-0000-4000-8000-000000000001';
+select is(public.student_invitation_company('7e000000-0000-4000-8000-000000000004',
+  current_setting('joblab.test.pool_invitation')::uuid),null::jsonb,'another student cannot access the accepted invitation');
+select is(public.student_invitation_company(auth.uid(),current_setting('joblab.test.cancellable_invitation')::uuid),
+  null::jsonb,'a cancelled invitation does not expose contacts even after company opt-in');
+set local request.jwt.claim.sub = '7e000000-0000-4000-8000-000000000002';
+select lives_ok($$select public.save_company_profile(auth.uid(),'7e010000-0000-4000-8000-000000000001',
+  current_setting('joblab.test.company_contact_fields')::jsonb || '{"shareContactsWithInvitees":false}'::jsonb)$$,
+  'the company can withdraw its consent');
+set local request.jwt.claim.sub = '7e000000-0000-4000-8000-000000000004';
+select is(public.student_invitation_company(auth.uid(),current_setting('joblab.test.pool_invitation')::uuid)->'contact',
+  'null'::jsonb,'withdrawing consent hides the contact from the same recipient');
 select * from finish();
 rollback;

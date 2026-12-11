@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { getSupabaseConfig } from './supabase-config'
 import { createWorkspaceRead } from './workspace-read'
-import type { AnswerSnapshot, Candidate, CandidateDetails, CaseActivity, CompanyCaseSettings, CompanyCaseWork, CompanyInvitation, CompanyProfile, Case, CaseProposal, CaseProposalInput, CompanyWork, CompanyWorkspace, DraftSave, Invitation, JobLabReader, ResumeCard, Review, StudentProfile, StudentResume, StudentWork, Submission, SubmissionStatus } from './contracts'
+import type { AnswerSnapshot, Candidate, CandidateDetails, CaseActivity, CompanyCaseSettings, CompanyCaseWork, CompanyInvitation, CompanyProfile, Case, CaseProposal, CaseProposalInput, CompanyWork, CompanyWorkspace, DraftSave, Invitation, InvitationCompany, JobLabReader, ResumeCard, Review, StudentProfile, StudentResume, StudentWork, Submission, SubmissionStatus } from './contracts'
 
 type ProfileRole = 'student' | 'company'
 type ProfileFields = { display_name: string; direction: string; open_to_internship: boolean }
@@ -76,6 +76,7 @@ type Database = {
       company_candidate: { Args: { p_expected_user_id: string; p_company_id: string; p_student_id: string }; Returns: CandidateDetails | null }
       cancel_company_invitation: { Args: { p_expected_user_id: string; p_company_id: string; p_invitation_id: string }; Returns: Invitation['status'] }
       remove_cancelled_company_invitation: { Args: { p_expected_user_id: string; p_company_id: string; p_invitation_id: string }; Returns: boolean }
+      student_invitation_company: { Args: { p_expected_user_id: string; p_invitation_id: string }; Returns: InvitationCompany | null }
       company_candidates: { Args: { p_expected_user_id: string; p_company_id: string }; Returns: Candidate[] }
       set_candidate_favorite: { Args: { p_expected_user_id: string; p_company_id: string; p_student_id: string; p_favorite: boolean }; Returns: undefined }
       send_candidate_invitation: { Args: { p_expected_user_id: string; p_company_id: string; p_student_id: string; p_kind: Invitation['kind'] }; Returns: string }
@@ -503,6 +504,9 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
       return data
     },
     listInvitations: invitations.read,
+    getInvitationCompany(invitationId: string) {
+      return accountRpc('student_invitation_company', { p_expected_user_id: currentUser(), p_invitation_id: invitationId })
+    },
   } satisfies JobLabReader & Record<string, unknown> & {
     userId: string | null
     listCases(includeCounts?: boolean): Promise<CatalogCase[]>

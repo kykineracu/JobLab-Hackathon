@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, BriefcaseBusiness, ClipboardList, Clock3, FileText, Mail, Trophy } from 'lucide-react'
 import type { FormEvent } from 'react'
 import { Button } from './components/ui/button'
@@ -15,6 +15,7 @@ import { SubmissionReview, criterionLabels, workDate } from './SubmissionReview'
 import type { JobLabSource } from './supabase'
 import { ResumeForm } from './Resume'
 import { studentLevel } from './student-progress'
+import { useWorkspaceLoad } from './use-workspace-load'
 import './student-profile.css'
 import './work-detail.css'
 
@@ -147,6 +148,35 @@ const invitationStatus = { sent: 'Получено', accepted: 'Принято',
 export const companyInvitationStatus = { ...invitationStatus, sent: 'Отправлено', cancelled: 'Отменено' }
 export const invitationTitle = { interview: 'Приглашение на знакомство', internship: 'Приглашение на стажировку' }
 
+function InvitationCompanyDetails({ invitationId, source }: { invitationId: string; source: JobLabSource }) {
+  const load = useCallback(() => source.getInvitationCompany(invitationId), [invitationId, source])
+  const { data, error, reload } = useWorkspaceLoad(load)
+  if (error) return <div role="alert">
+    <p>Не удалось загрузить профиль компании.</p>
+    <Button type="button" variant="outline" onClick={reload}>Повторить</Button>
+  </div>
+  if (data === undefined) return <p role="status">Загружаем профиль компании…</p>
+  if (!data) return <p>Профиль по этому приглашению недоступен.</p>
+
+  const summary = [data.industry, data.city].filter(Boolean).join(' · ')
+  const contact = data.contact
+  const phone = contact?.phone.replace(/[().\s-]/g, '')
+  return <div className="grid gap-3">
+    <h3>{data.name}</h3>
+    {summary && <p className="muted">{summary}</p>}
+    {data.description && <p className="whitespace-pre-line break-words">{data.description}</p>}
+    {data.website && <a className="text-primary underline" href={data.website} target="_blank" rel="noopener noreferrer">Открыть сайт компании</a>}
+    {contact ? <div className="grid gap-1">
+      <h4>Контакт для связи</h4>
+      {contact.name && <p>{contact.name}</p>}
+      {contact.email && <p>Email: <a className="text-primary underline break-all"
+        href={'mailto:' + encodeURIComponent(contact.email).replace('%40', '@')}>{contact.email}</a></p>}
+      {contact.phone && <p>Телефон: {phone && /^\+?\d{5,20}$/.test(phone)
+        ? <a className="text-primary underline" href={'tel:' + phone}>{contact.phone}</a> : contact.phone}</p>}
+    </div> : <p className="muted">Компания пока не открыла контакт для этого приглашения.</p>}
+  </div>
+}
+
 function StudentInvitation({ invitation, source, onResponse, hidden, onToggleHidden }: {
   invitation: Invitation
   source?: JobLabSource
@@ -176,7 +206,7 @@ function StudentInvitation({ invitation, source, onResponse, hidden, onToggleHid
       <p>{invitation.companyName}{invitation.caseTitle && ' · ' + invitation.caseTitle}</p>
     </div><span className="status-badge" data-invitation-state={invitation.status}>{invitationStatus[invitation.status]}</span></div>
     <p className="muted">Получено · <time dateTime={invitation.createdAt}>{workDate.format(new Date(invitation.createdAt))}</time></p>
-    {invitation.status === 'accepted' && <p className="invitation-next-step">Вы приняли приглашение. Компания видит ваш ответ. Связь через JobLab пока недоступна, контактные данные в приглашении не указаны.</p>}
+    {invitation.status === 'accepted' && <p className="invitation-next-step">Вы приняли приглашение. Компания видит ваш ответ.</p>}
     {invitation.status === 'sent' && <p className="invitation-next-step">Ответьте на приглашение, чтобы компания увидела ваше решение.</p>}
     {invitation.status === 'declined' && <p className="invitation-next-step">Вы отклонили приглашение. Компания видит ваш ответ.</p>}
     {invitation.status === 'cancelled' && <p className="invitation-next-step">Компания отменила это приглашение.</p>}
@@ -184,7 +214,18 @@ function StudentInvitation({ invitation, source, onResponse, hidden, onToggleHid
       <Button type="button" disabled={status === 'sending'} onClick={() => { void respond('accepted') }}>Принять</Button>
       <Button type="button" variant="outline" disabled={status === 'sending'} onClick={() => { void respond('declined') }}>Отклонить</Button>
     </div>}
-    {invitation.status !== 'sent' && <Button className="invitation-hide" type="button" variant="outline" onClick={() => onToggleHidden(invitation.id)}>{hidden ? 'Вернуть в список' : 'Скрыть приглашение'}</Button>}
+    {invitation.status !== 'sent' && <div className="answer-actions">
+      {source && invitation.status === 'accepted' && <Dialog>
+        <DialogTrigger asChild><Button type="button">Компания и контакты</Button></DialogTrigger>
+        <DialogContent showCloseButton={false} className="max-h-[90dvh] overflow-y-auto">
+          <DialogTitle>Компания и контакты</DialogTitle>
+          <DialogDescription>Сведения о компании, которая отправила приглашение.</DialogDescription>
+          <InvitationCompanyDetails invitationId={invitation.id} source={source} />
+          <DialogClose asChild><Button type="button" variant="outline">Закрыть</Button></DialogClose>
+        </DialogContent>
+      </Dialog>}
+      <Button className="invitation-hide" type="button" variant="outline" onClick={() => onToggleHidden(invitation.id)}>{hidden ? 'Вернуть в список' : 'Скрыть приглашение'}</Button>
+    </div>}
     {status === 'error' && <p role="alert">Не удалось сохранить ответ. Попробуйте ещё раз.</p>}
   </article>
 }

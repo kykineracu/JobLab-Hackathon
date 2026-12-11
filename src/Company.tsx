@@ -91,7 +91,10 @@ function CompanyProfileForm({ company, source, reload }: {
   company: CompanyWorkspace; source: JobLabSource; reload: () => void
 }) {
   const { name, logo, industry, description, city, website, contactName, contactEmail, contactPhone } = company
-  const [fields, setFields] = useState<CompanyProfile>({ name, logo, industry, description, city, website, contactName, contactEmail, contactPhone })
+  const [fields, setFields] = useState<CompanyProfile>({
+    name, logo, industry, description, city, website, contactName, contactEmail, contactPhone,
+    shareContactsWithInvitees: company.shareContactsWithInvitees ?? false,
+  })
   const [result, setResult] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [imageBusy, setImageBusy] = useState(false)
   const busy = result === 'saving'
@@ -112,7 +115,7 @@ function CompanyProfileForm({ company, source, reload }: {
     } catch { setResult('error') }
   }
 
-  function field(name: Exclude<keyof CompanyProfile, 'logo' | 'description'>, label: string, maxLength: number, type = 'text') {
+  function field(name: Exclude<keyof CompanyProfile, 'logo' | 'description' | 'shareContactsWithInvitees'>, label: string, maxLength: number, type = 'text') {
     return <label>{label}<input type={type} value={fields[name]} maxLength={maxLength} required={name === 'name'}
       pattern={type === 'url' ? 'https?://.*' : undefined}
       onChange={(event) => update({ [name]: event.target.value })} /></label>
@@ -134,12 +137,16 @@ function CompanyProfileForm({ company, source, reload }: {
         onChange={(event) => update({ description: event.target.value })} /></label>
     </CompanyFormSection>
     <CompanyFormSection title="Контактное лицо" disabled={busy}>
-      <p className="muted">Эти контакты доступны только участникам вашей компании.</p>
+      <p className="muted">Укажите рабочий контакт для согласования стажировок и встреч.</p>
       <div className="company-field-grid company-contact-fields">
         {field('contactName', 'Имя', 100)}
         {field('contactEmail', 'Email', 254, 'email')}
         {field('contactPhone', 'Телефон', 50, 'tel')}
       </div>
+      <label className="internship-switch"><input type="checkbox" checked={fields.shareContactsWithInvitees}
+        onChange={(event) => update({ shareContactsWithInvitees: event.target.checked })} />
+        Показывать эти контакты студентам после принятия приглашения
+      </label>
     </CompanyFormSection>
     <div className="company-form-footer">
       {result === 'saved' && <p role="status">Профиль сохранён.</p>}

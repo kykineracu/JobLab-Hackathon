@@ -175,6 +175,11 @@ export type CompanyProfile = {
   contactName: string
   contactEmail: string
   contactPhone: string
+  shareContactsWithInvitees: boolean
+}
+
+export type InvitationCompany = Pick<CompanyProfile, 'name' | 'industry' | 'description' | 'city' | 'website'> & {
+  contact: { name: string; email: string; phone: string } | null
 }
 
 export type CaseProposal = Pick<CaseProposalInput, 'title'> & {
