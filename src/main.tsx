@@ -1,10 +1,7 @@
 import '@fontsource-variable/manrope'
-import '@fontsource-variable/onest'
+import { lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
-import { App } from './App'
-import { PilotApp } from './PilotApp'
-import { LandingPage } from './LandingPage'
-import { getSupabaseConnection } from './supabase'
+import { getSupabaseConfig } from './supabase-config'
 import { animateButtonClick } from './button-glass'
 import { catalogLink, companyWorksLink, dashboardLink, profileLink, publicResumeLink } from './urls'
 import './styles.css'
@@ -12,8 +9,10 @@ import './styles.css'
 const container = document.getElementById('root')
 if (!container) throw new Error('Missing JobLab root element')
 
-const connection = getSupabaseConnection()
+const config = getSupabaseConfig()
 const root = createRoot(container)
+const LandingPage = lazy(() => import('./LandingPage').then(({ LandingPage }) => ({ default: LandingPage })))
+const WorkspaceApp = lazy(() => import('./PilotApp').then(({ WorkspaceApp }) => ({ default: WorkspaceApp })))
 
 document.addEventListener('click', animateButtonClick, { capture: true })
 import.meta.hot?.dispose(() => document.removeEventListener('click', animateButtonClick, true))
@@ -35,15 +34,11 @@ function renderRoute() {
   showingLanding = landing
   document.title = landing ? 'JobLab — рабочие кейсы для студентов' : appTitle
 
-  if (landing) {
-    root.render(<LandingPage canSignIn={connection.mode === 'supabase'} />)
-  } else if (connection.mode === 'supabase') {
-    root.render(<PilotApp client={connection.client} />)
-  } else if (connection.mode === 'demo') {
-    root.render(<App />)
-  } else {
-    root.render(<main className="main-content"><p role="alert">Проверьте URL и публичный ключ Supabase в настройках JobLab.</p></main>)
-  }
+  root.render(
+    <Suspense fallback={<p className="main-content" role="status">Загружаем JobLab…</p>}>
+      {landing ? <LandingPage canSignIn={config.mode === 'supabase'} /> : <WorkspaceApp />}
+    </Suspense>,
+  )
 }
 
 renderRoute()

@@ -3,7 +3,7 @@ import { ArrowRight, CheckCircle2, ChevronRight, Clock3, FileText, FolderOpen, M
 import { Button } from './components/ui/button'
 import { Progress } from './components/ui/progress'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs'
-import { useWorkspaceLoad } from './Company'
+import { useWorkspaceLoad } from './use-workspace-load'
 import { PortfolioLoading, demoWork } from './Portfolio'
 import { cases as demoCases } from './catalog'
 import { demoInvitation } from './demo-data'

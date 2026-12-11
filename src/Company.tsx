@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { ArrowLeft, ArrowRight, BookOpen, BriefcaseBusiness, ClipboardList, Clock3, FileText, FolderOpen, LayoutDashboard, Mail, MapPin, Star, UsersRound } from 'lucide-react'
 import type { FormEvent, ReactNode } from 'react'
 import { Button } from './components/ui/button'
@@ -15,41 +15,8 @@ import { byScore, matchesCompanyWork, uniqueOptions } from './company-filters'
 import type { Case, Candidate, CompanyCase, CompanyCaseSettings, CompanyCaseWork, CompanyInvitation, CompanyProfile, CompanyWorkspace, Invitation } from './contracts'
 import type { JobLabSource } from './supabase'
 import { candidateLink, catalogLink, companyCaseLink, companyLink } from './urls'
+import { useWorkspaceLoad } from './use-workspace-load'
 import './company-workspace.css'
-
-export function useWorkspaceLoad<T>(load: () => Promise<T>, refresh = false) {
-  const [data, setData] = useState<T>()
-  const [error, setError] = useState(false)
-  const [revision, setRevision] = useState(0)
-
-  useEffect(() => {
-    let active = true
-    let sequence = 0
-    function run() {
-      const request = ++sequence
-      void load().then((next) => {
-        if (!active || request !== sequence) return
-        setData(next)
-        setError(false)
-      }).catch(() => {
-        if (!active || request !== sequence) return
-        setData(undefined)
-        setError(true)
-      })
-    }
-    run()
-    const update = () => { if (!document.hidden) run() }
-    if (refresh) window.addEventListener('focus', update)
-    const timer = refresh ? window.setInterval(update, 10_000) : undefined
-    return () => {
-      active = false
-      window.removeEventListener('focus', update)
-      window.clearInterval(timer)
-    }
-  }, [load, refresh, revision])
-
-  return { data, error, reload: () => setRevision((value) => value + 1) }
-}
 
 function LoadError({ retry }: { retry: () => void }) {
   return <div className="panel" role="alert"><p>Не удалось загрузить данные. Проверьте доступ и попробуйте снова.</p>

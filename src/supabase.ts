@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { getSupabaseConfig } from './supabase-config'
 import type { AnswerSnapshot, Candidate, CandidateDetails, CaseActivity, CompanyCaseSettings, CompanyCaseWork, CompanyInvitation, CompanyProfile, Case, CaseProposal, CaseProposalInput, CompanyWork, CompanyWorkspace, DraftSave, Invitation, JobLabReader, ResumeCard, Review, StudentProfile, StudentResume, StudentWork, Submission, SubmissionStatus } from './contracts'
 
 type ProfileRole = 'student' | 'company'
@@ -135,23 +136,16 @@ type Database = {
 }
 
 export function getSupabaseConnection() {
-  const url = import.meta.env.VITE_SUPABASE_URL?.trim()
-  const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
-
-  if (!url && !key) return { mode: 'demo' } as const
-
-  if (url && key?.startsWith('sb_publishable_') && key.length > 'sb_publishable_'.length) {
-    try {
-      const client = createClient<Database>(url, key, {
-        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
-      })
-      return { mode: 'supabase', client } as const
-    } catch {
-      return { mode: 'invalid' } as const
-    }
+  const config = getSupabaseConfig()
+  if (config.mode !== 'supabase') return config
+  try {
+    const client = createClient<Database>(config.url, config.key, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+    })
+    return { mode: 'supabase', client } as const
+  } catch {
+    return { mode: 'invalid' } as const
   }
-
-  return { mode: 'invalid' } as const
 }
 
 export type JobLabSupabase = ReturnType<typeof createClient<Database>>

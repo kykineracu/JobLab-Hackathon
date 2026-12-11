@@ -25,10 +25,8 @@ import { demoReceipts, getDemoDraft, getDemoSubmission, listDemoActivity } from 
 import type { Case, CaseActivity, Submission } from './contracts'
 import { cases as demoCases } from './catalog'
 import { demoProfile, demoSubmission } from './demo-data'
-import { PortfolioReview, StudentPortfolio, WorkSharing } from './Portfolio'
-import { CompanyPortfolio, useWorkspaceLoad } from './Company'
+import { useWorkspaceLoad } from './use-workspace-load'
 import { ProfileImage, ResumeCard } from './Resume'
-import { StudentDashboard } from './StudentDashboard'
 import { currentDraft, hasUnsubmittedDraft } from './student-progress'
 import { AttemptComparison, SubmissionReview, workDate as date } from './SubmissionReview'
 import type { JobLabSource } from './supabase'
@@ -38,6 +36,11 @@ import { loadWorkspace, type Workspace } from './workspace'
 import { caseLink, catalogLink, companyLink, companyWorksLink, dashboardLink, profileLink, publicResumeLink, studentInvitationsLink, studentWorksLink } from './urls'
 
 const CaseFunnel = lazy(() => import('./components/cases/Funnel').then(({ CaseFunnel }) => ({ default: CaseFunnel })))
+const CompanyPortfolio = lazy(() => import('./Company').then(({ CompanyPortfolio }) => ({ default: CompanyPortfolio })))
+const PortfolioReview = lazy(() => import('./Portfolio').then(({ PortfolioReview }) => ({ default: PortfolioReview })))
+const StudentPortfolio = lazy(() => import('./Portfolio').then(({ StudentPortfolio }) => ({ default: StudentPortfolio })))
+const WorkSharing = lazy(() => import('./Portfolio').then(({ WorkSharing }) => ({ default: WorkSharing })))
+const StudentDashboard = lazy(() => import('./StudentDashboard').then(({ StudentDashboard }) => ({ default: StudentDashboard })))
 
 function trainingCover(role: string) {
   if (/разработ|javascript/i.test(role)) return 'javascript'
@@ -502,7 +505,7 @@ function EditorContents({ workspace, initialTab, source, draftAccess }: {
                   {previous && <AttemptComparison earlier={previous} current={submission} />}</>}
               {previous && <a href={caseLink(jobCase.slug, previous.id)}>Открыть предыдущую попытку</a>}
               {(submission.status === 'ready' || (!jobCase.aiReviewEnabled && submission.status === 'pending')) && source && canEdit &&
-                <WorkSharing key={submission.id} submissionId={submission.id} source={source} />}
+                <Suspense fallback={null}><WorkSharing key={submission.id} submissionId={submission.id} source={source} /></Suspense>}
               {canEdit && !closed && !pending && !sending && status !== 'conflict' &&
                 <div className="answer-actions"><Button type="button" variant="outline" onClick={() => {
                   const hasNewDraft = status !== 'idle' && !sameSnapshot(snapshot, submission)
@@ -681,6 +684,7 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
         <div className="topbar-account"><ThemeToggle />{accountControl}</div>
       </header>
       <main id="main-content" className="main-content" ref={content} tabIndex={-1}>
+        <Suspense fallback={<Loading label="Загружаем раздел" />}>
         {isLoadingRole ? <Loading label="Загружаем профиль" />
           : isCompany && source && !isCompanyCatalog ? <CompanyPortfolio key={route} route={isCompanyWorks ? route.split('/').slice(1) : []} source={source}
             renderPreview={(jobCase) => <StudentCasePreview key={jobCase.id} jobCase={jobCase} />} />
@@ -694,6 +698,7 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
                 : draftAccess === 'error' ? draftMessages.error : 'Раздел недоступен для вашего аккаунта.'}</p>
                 : slug ? <Editor key={route} slug={slug} initialTab={detail === 'review' ? 'review' : 'answer'} submissionId={detail === 'review' ? submissionId : undefined} source={source} draftAccess={draftAccess} />
                   : <Catalog key={draftAccess} student={draftAccess === 'student'} company={isCompany} source={source} query={query} setQuery={setQuery} />}
+        </Suspense>
       </main>
     </div>
     <nav className="mobile-nav" data-company={isCompany || undefined} data-student={canViewProfile || undefined} aria-label="Навигация на телефоне">

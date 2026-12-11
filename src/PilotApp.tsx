@@ -1,9 +1,18 @@
+import '@fontsource-variable/onest'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { App, type DraftAccess } from './App'
 import { Button } from './components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from './components/ui/dialog'
-import { createJobLabSource, type JobLabSupabase } from './supabase'
+import { createJobLabSource, getSupabaseConnection, type JobLabSupabase } from './supabase'
+
+const connection = getSupabaseConnection()
+
+export function WorkspaceApp() {
+  if (connection.mode === 'supabase') return <PilotApp client={connection.client} />
+  if (connection.mode === 'demo') return <App />
+  return <main className="main-content"><p role="alert">Проверьте URL и публичный ключ Supabase в настройках JobLab.</p></main>
+}
 
 function Login({ client }: { client: JobLabSupabase }) {
   const [pending, setPending] = useState(false)
