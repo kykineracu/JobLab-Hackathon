@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { ClipboardList } from 'lucide-react'
+import { ClipboardList, FileText, Mail, Trophy } from 'lucide-react'
 import type { FormEvent } from 'react'
 import { Button } from './components/ui/button'
 import { Card } from './components/ui/card'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from './components/ui/dialog'
 import { Skeleton } from './components/ui/skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs'
 import { Textarea } from './components/ui/textarea'
 import { AnswerView } from './components/cases/AnswerView'
 import { caseLink, profileLink, reviewLink, solutionLink } from './urls'
@@ -14,6 +15,7 @@ import { SubmissionReview, criterionLabels, workDate } from './SubmissionReview'
 import type { JobLabSource } from './supabase'
 import { ResumeForm } from './Resume'
 import { studentLevel } from './student-progress'
+import './student-profile.css'
 
 export const demoWork: StudentWork = {
   submissionId: demoSubmission.id,
@@ -246,40 +248,54 @@ export function StudentPortfolio({ source, invitationsOnly = false, onResumeSave
       }))} />)}
   </Card>
 
-  return <>
+  return <div className={invitationsOnly ? undefined : 'student-profile-page'}>
     <div className="intro"><h1>{invitationsOnly ? 'Приглашения' : 'Профиль студента'}</h1>
       {!source && <p>Демонстрационный профиль</p>}
-      {!invitationsOnly && data && <p><strong>Уровень {level}</strong> · Кейсов с готовым разбором: {completed}</p>}
+      {!invitationsOnly && data && <div className="student-profile-progress">
+        <strong><Trophy size={16} aria-hidden="true" /> Уровень {level}</strong>
+        <p>Кейсов с готовым разбором: {completed}</p>
+      </div>}
     </div>
     {error ? <p role="alert">Не удалось загрузить профиль. <Button variant="outline" onClick={() => setRevision((value) => value + 1)}>Повторить</Button></p>
-      : !data ? <PortfolioLoading /> : invitationsOnly ? invitationList : <div className="portfolio-layout">
-        <div className="portfolio-stack">
+      : !data ? <PortfolioLoading /> : invitationsOnly ? invitationList : <Tabs defaultValue="resume" className="student-profile-tabs">
+        <TabsList className="student-profile-tab-list" aria-label="Разделы профиля">
+          <TabsTrigger value="resume"><FileText aria-hidden="true" />{source && data.resume ? 'Резюме' : 'Данные профиля'}</TabsTrigger>
+          <TabsTrigger value="works"><ClipboardList aria-hidden="true" />Завершённые работы</TabsTrigger>
+          <TabsTrigger value="invitations"><Mail aria-hidden="true" />Приглашения</TabsTrigger>
+        </TabsList>
+        <TabsContent value="resume" forceMount className="student-profile-tab-panel">
           {source && data.resume
             ? <ResumeForm resume={data.resume} email={data.email ?? null} source={source} roles={data.roles ?? []} onSave={onResumeSave} />
             : <ProfileFields profile={data.profile ?? demoProfile} email={data.email ?? null} />}
+        </TabsContent>
+        <TabsContent value="works" forceMount className="student-profile-tab-panel">
+          <section className="portfolio-stack student-profile-works" aria-labelledby="completed-works">
+            <h2 id="completed-works">Завершённые работы</h2>
+            {data.works.length === 0 && <Card className="panel"><p>Здесь появятся разобранные работы и отправленные решения кейсов без ИИ.</p></Card>}
+            {data.works.map((work) => {
+              const skills = [...new Set(work.skillCriteria.filter((id) => Object.hasOwn(criterionLabels, id)).map((id) => criterionLabels[id]))]
+              return <Card className="panel student-profile-work" key={work.submissionId}>
+                <header>
+                  <h3>{work.title}</h3>
+                  {work.score && <p className="status-badge">{work.score.earned} из {work.score.possible} баллов</p>}
+                  {work.status === 'pending' && <p className="status-badge" data-closed="true">Без ИИ-разбора</p>}
+                </header>
+                <WorkAnswer work={work} showAnswer={false} />
+                {skills.length > 0 && <div><h4>Примеры навыков</h4><ul className="work-skills">{skills.map((skill) => <li key={skill}>{skill}</li>)}</ul></div>}
+                <div className="answer-actions">
+                  <Button asChild variant="outline"><a href={solutionLink(work.submissionId)} aria-label={'Открыть решение работы «' + work.title + '»'}>Открыть решение</a></Button>
+                  {work.status !== 'pending' && <Button asChild variant="outline"><a href={reviewLink(work.submissionId)} aria-label={'Открыть разбор работы «' + work.title + '»'}>Открыть разбор</a></Button>}
+                </div>
+                {source && <div className="student-profile-sharing"><Sharing work={work} source={source} /></div>}
+              </Card>
+            })}
+          </section>
+        </TabsContent>
+        <TabsContent value="invitations" forceMount className="student-profile-tab-panel">
           {invitationList}
-        </div>
-        <section className="portfolio-stack" aria-labelledby="completed-works">
-          <h2 id="completed-works">Завершённые работы</h2>
-          {data.works.length === 0 && <Card className="panel"><p>Здесь появятся разобранные работы и отправленные решения кейсов без ИИ.</p></Card>}
-          {data.works.map((work) => {
-            const skills = [...new Set(work.skillCriteria.filter((id) => Object.hasOwn(criterionLabels, id)).map((id) => criterionLabels[id]))]
-            return <Card className="panel" key={work.submissionId}>
-              <h3>{work.title}</h3>
-              <WorkAnswer work={work} showAnswer={false} />
-              {work.status === 'pending' && <p className="muted">Без ИИ-разбора</p>}
-              {work.score && <p><strong>{work.score.earned} из {work.score.possible} баллов</strong></p>}
-              {skills.length > 0 && <div><h4>Примеры навыков</h4><ul className="work-skills">{skills.map((skill) => <li key={skill}>{skill}</li>)}</ul></div>}
-              <div className="answer-actions">
-                <Button asChild variant="outline"><a href={solutionLink(work.submissionId)} aria-label={'Открыть решение работы «' + work.title + '»'}>Открыть решение</a></Button>
-                {work.status !== 'pending' && <Button asChild variant="outline"><a href={reviewLink(work.submissionId)} aria-label={'Открыть разбор работы «' + work.title + '»'}>Открыть разбор</a></Button>}
-              </div>
-              {source && <Sharing work={work} source={source} />}
-            </Card>
-          })}
-        </section>
-      </div>}
-  </>
+        </TabsContent>
+      </Tabs>}
+  </div>
 }
 
 export function PortfolioReview({ submissionId, source, solutionOnly = false }: {

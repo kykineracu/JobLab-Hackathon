@@ -1,0 +1,194 @@
+.student-profile-page {
+  max-inline-size: 1160px;
+  margin-inline: auto;
+}
+
+.student-profile-page .intro { margin-block-end: var(--space-6); }
+.student-profile-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-block-start: var(--space-3);
+  font-size: var(--text-ui);
+}
+.student-profile-progress > strong {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-md);
+  padding: 6px var(--space-3);
+  background: var(--secondary);
+  color: var(--primary-deep);
+}
+.student-profile-progress > p { color: var(--muted-foreground); }
+
+.student-profile-page .student-profile-tabs { gap: var(--space-6); }
+.student-profile-page .student-profile-tab-list {
+  display: flex;
+  justify-content: flex-start;
+  gap: var(--space-1);
+  block-size: auto;
+  max-inline-size: 100%;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+.student-profile-tab-list [role="tab"] {
+  flex: 0 1 auto;
+  min-block-size: var(--target);
+  height: auto;
+  padding-inline: var(--space-4);
+  color: var(--muted-foreground);
+  font-weight: 620;
+}
+.student-profile-tab-list [role="tab"]:hover { color: var(--primary-deep); background: var(--muted); }
+.student-profile-tab-list [role="tab"][data-state="active"] {
+  background: var(--secondary);
+  color: var(--primary-deep);
+  box-shadow: none;
+}
+.student-profile-tab-panel[data-state="inactive"] { display: none; }
+.student-profile-tab-panel { min-inline-size: 0; }
+.student-profile-tab-panel:focus-visible { outline: var(--focus-width) solid var(--ring); outline-offset: var(--focus-offset); }
+
+.student-profile-page h2 { font-size: clamp(20px, 2.2vw, 24px); }
+.student-profile-tab-panel > .panel,
+.student-profile-works { max-inline-size: 880px; }
+.student-profile-page .panel { border-radius: var(--radius-xl); }
+
+.student-profile-work > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+.student-profile-work .case-copy { max-inline-size: 72ch; }
+.student-profile-work .student-profile-sharing {
+  display: grid;
+  gap: var(--space-2);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--border);
+  font-size: var(--text-ui);
+}
+.student-profile-sharing .answer-actions:empty { display: none; }
+
+.student-resume-form { gap: var(--space-4); }
+.student-resume-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.student-resume-card,
+.student-resume-save {
+  min-inline-size: 0;
+  padding: clamp(16px, 2.5vw, 24px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+.student-resume-card[data-wide] { grid-column: 1 / -1; }
+.student-profile-page .student-resume-card fieldset { border: 0; padding: 0; gap: var(--space-3); }
+.student-resume-card legend {
+  margin-block-end: var(--space-4);
+  padding: 0;
+  color: var(--foreground);
+  font: 800 18px/1.3 var(--font-heading);
+}
+.student-resume-form label {
+  color: var(--foreground);
+  font-size: var(--text-ui);
+  font-weight: 600;
+}
+.student-resume-form :is(input, select, textarea) { font-size: var(--text-body); font-weight: 400; }
+.student-resume-form :is(input:not([type="checkbox"]), select, textarea) { background-color: var(--background); }
+.student-resume-form :is(label, input, select, textarea) { min-inline-size: 0; }
+.student-resume-form .student-resume-card p.muted { font-size: var(--text-ui); }
+.student-resume-form textarea { min-block-size: 116px; resize: vertical; }
+.student-resume-count { justify-self: end; font-size: var(--text-ui); }
+.student-resume-identity {
+  display: grid;
+  grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-6);
+}
+.student-resume-identity .profile-image { inline-size: 72px; block-size: 72px; font-size: 23px; }
+.student-resume-identity input[type="file"] { inline-size: 100%; font-size: var(--text-ui); }
+.student-resume-identity input::file-selector-button {
+  margin-inline-end: var(--space-2);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--secondary);
+  color: var(--primary-deep);
+  cursor: pointer;
+}
+.student-resume-personal,
+.student-resume-visibility {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+.student-resume-personal > :nth-child(n+3) { grid-column: 1 / -1; }
+.student-resume-visibility { gap: var(--space-6); }
+.student-resume-visibility > div {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+.student-resume-visibility > div + div { border-inline-start: 1px solid var(--border); padding-inline-start: var(--space-6); }
+.student-resume-visibility .student-resume-public-link { margin-block-start: var(--space-2); }
+.student-resume-skill {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.student-resume-skill > label { flex: 1 1 150px; }
+.student-resume-save { align-items: center; padding-block: var(--space-3); }
+.student-resume-save > p { flex: 1 1 220px; }
+.student-resume-save > button { margin-inline-start: auto; }
+
+@media (max-width: 760px) {
+  .student-resume-grid,
+  .student-resume-visibility,
+  .student-resume-identity { grid-template-columns: minmax(0, 1fr); }
+  .student-resume-identity { gap: var(--space-4); }
+  .student-resume-identity .profile-stack { justify-items: start; }
+  .student-resume-identity .profile-stack label { inline-size: min(100%, 340px); }
+  .student-resume-visibility > div + div {
+    border-inline-start: 0;
+    padding-inline-start: 0;
+    border-block-start: 1px solid var(--border);
+    padding-block-start: var(--space-4);
+  }
+  .student-resume-save > button { margin-inline-start: 0; }
+}
+
+@media (max-width: 500px) {
+  .student-profile-page .student-profile-tab-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    inline-size: 100%;
+  }
+  .student-profile-tab-list [role="tab"] {
+    flex-direction: column;
+    white-space: normal;
+    min-inline-size: 0;
+    min-block-size: 60px;
+    padding: 5px 2px;
+    font-size: 12px;
+    line-height: 1.25;
+    text-align: center;
+  }
+  .student-resume-personal { grid-template-columns: minmax(0, 1fr); }
+  .student-resume-save > button { inline-size: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .student-profile-tab-list [role="tab"] { transition: none; }
+  .student-profile-page .student-profile-tab-panel[data-state="active"] { animation: none; }
+}

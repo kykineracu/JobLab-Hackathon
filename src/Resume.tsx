@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import type { ChangeEvent, FormEvent } from 'react'
+import type { ChangeEvent, FormEvent, ReactNode } from 'react'
 import { Button } from './components/ui/button'
-import { Card } from './components/ui/card'
 import { Textarea } from './components/ui/textarea'
 import type { ResumeCard as ResumeData, ResumeLink, StudentResume } from './contracts'
 import { criterionLabels } from './SubmissionReview'
@@ -107,6 +106,17 @@ export function ResumeCard({ resume, heading = 'h2' }: { resume: ResumeData; hea
 
 type TextField = 'displayName' | 'city' | 'direction' | 'institution' | 'program'
 
+function ResumeSection({ title, disabled, wide, children }: {
+  title: string; disabled: boolean; wide?: boolean; children: ReactNode
+}) {
+  return <div className="student-resume-card" data-wide={wide || undefined}>
+    <fieldset disabled={disabled} className="profile-stack">
+      <legend>{title}</legend>
+      {children}
+    </fieldset>
+  </div>
+}
+
 export function ResumeForm({ resume, email, roles, source, onSave }: {
   resume: StudentResume; email: string | null; roles: string[]; source: JobLabSource; onSave?: () => void
 }) {
@@ -164,34 +174,34 @@ export function ResumeForm({ resume, email, roles, source, onSave }: {
       onChange={(event) => change({ [name]: event.target.value })} /></label>
   }
 
-  return <Card className="panel">
+  return <form className="profile-form student-resume-form" onSubmit={save} aria-busy={busy}>
     <h2>Резюме</h2>
-    <form className="profile-form" onSubmit={save} aria-busy={busy}>
-      <fieldset disabled={busy} className="profile-stack">
-        <legend>Основное</legend>
-        <ImageField label="Фото профиля" name={fields.displayName} image={fields.avatar} onBusy={setImageBusy}
-          onChange={(avatar) => change({ avatar })} />
-        {textField('displayName', 'ФИО', 100)}
-        {textField('city', 'Город', 100)}
-        {textField('direction', 'Специализация или направление', 100, 'resume-roles')}
-        <datalist id="resume-roles">{roles.map((role) => <option key={role} value={role} />)}</datalist>
-        {email && <p className="muted">Почта аккаунта {email} видна только вам.</p>}
-      </fieldset>
-      <fieldset disabled={busy} className="profile-stack">
-        <legend>О себе</legend>
+    <div className="student-resume-grid">
+      <ResumeSection title="Основное" disabled={busy} wide>
+        <div className="student-resume-identity">
+          <ImageField label="Фото профиля" name={fields.displayName} image={fields.avatar} onBusy={setImageBusy}
+            onChange={(avatar) => change({ avatar })} />
+          <div className="student-resume-personal">
+            {textField('displayName', 'ФИО', 100)}
+            {textField('city', 'Город', 100)}
+            {textField('direction', 'Специализация или направление', 100, 'resume-roles')}
+            <datalist id="resume-roles">{roles.map((role) => <option key={role} value={role} />)}</datalist>
+            {email && <p className="muted">Почта аккаунта {email} видна только вам.</p>}
+          </div>
+        </div>
+      </ResumeSection>
+      <ResumeSection title="О себе" disabled={busy}>
         <label>Самопрезентация<Textarea rows={4} maxLength={600} value={fields.about}
           onChange={(event) => change({ about: event.target.value })} /></label>
-        <span className="muted">{fields.about.length} из 600 символов</span>
-      </fieldset>
-      <fieldset disabled={busy} className="profile-stack">
-        <legend>Образование</legend>
+        <span className="muted student-resume-count">{fields.about.length} из 600 символов</span>
+      </ResumeSection>
+      <ResumeSection title="Образование" disabled={busy}>
         {textField('institution', 'Учебное заведение', 160)}
         {textField('program', 'Курс или специальность', 160)}
         <label>Ожидаемый месяц выпуска<input type="month" value={fields.graduation} max="9999-12"
           onChange={(event) => change({ graduation: event.target.value })} /></label>
-      </fieldset>
-      <fieldset disabled={busy} className="profile-stack">
-        <legend>Контакты и ссылки</legend>
+      </ResumeSection>
+      <ResumeSection title="Контакты и ссылки" disabled={busy}>
         {fields.links.map((link, index) => <div className="link-fields" key={index}>
           <label>Тип ссылки<select value={link.kind} onChange={(event) => changeLink(index, { ...link, kind: event.target.value as ResumeLink['kind'] })}>
             {Object.entries(linkLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -201,38 +211,46 @@ export function ResumeForm({ resume, email, roles, source, onSave }: {
           <Button type="button" variant="outline" onClick={() => change({ links: fields.links.filter((_, position) => position !== index) })}>Удалить ссылку</Button>
         </div>)}
         <Button type="button" variant="outline" onClick={() => change({ links: [...fields.links, { kind: 'website', url: '' }] })}>Добавить ссылку</Button>
-      </fieldset>
-      <fieldset disabled={busy} className="profile-stack">
-        <legend>Навыки</legend>
+      </ResumeSection>
+      <ResumeSection title="Навыки" disabled={busy}>
         <SkillTags skills={fields.automaticSkills.map((id) => criterionLabels[id] ?? id)} label="Навыки по разборам" />
         <p className="muted">Навыки, добавленные вручную, не подтверждены ИИ-разбором.</p>
-        <ul className="work-skills">{fields.manualSkills.map((item) => <li key={item}>
+        {fields.manualSkills.length > 0 && <ul className="work-skills">{fields.manualSkills.map((item) => <li key={item}>
           <button type="button" aria-label={'Удалить навык ' + item} onClick={() => change({ manualSkills: fields.manualSkills.filter((value) => value !== item) })}>{item} ×</button>
-        </li>)}</ul>
-        <label>Новый навык<input value={skill} maxLength={60} onChange={(event) => setSkill(event.target.value)}
-          onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addSkill() } }} /></label>
-        <Button type="button" variant="outline" disabled={!skill.trim()} onClick={addSkill}>Добавить навык</Button>
-      </fieldset>
-      <fieldset disabled={busy} className="profile-stack">
-        <legend>Видимость</legend>
-        <label className="internship-switch"><input type="checkbox" role="switch" checked={fields.openToInternship}
-          onChange={(event) => change({ openToInternship: event.target.checked })} />Открыт к стажировке</label>
-        <label className="internship-switch"><input type="checkbox" role="switch" checked={fields.showLinksToCompanies}
-          onChange={(event) => change({ showLinksToCompanies: event.target.checked })} />Показывать ссылки в пуле кандидатов</label>
-        <p className="muted">Если вы открыты к стажировке, компании видят резюме и названия выполненных кейсов из каталога. Ответы и разборы видит только владелец кейса по вашему согласию.</p>
-        <label className="internship-switch"><input type="checkbox" role="switch" checked={fields.publicEnabled}
-          onChange={(event) => change({ publicEnabled: event.target.checked })} />Включить публичную ссылку</label>
-        <p className="muted">По ссылке будет доступно резюме с добавленными вами ссылками. Настройка применяется после сохранения.</p>
-        {url && <div className="profile-stack">
-          <label>Публичная ссылка<input type="url" value={url} readOnly onFocus={(event) => event.currentTarget.select()} /></label>
-          <Button type="button" variant="outline" onClick={() => { void copyLink() }}>Копировать ссылку</Button>
-          {copy === 'copied' && <p role="status">Ссылка скопирована.</p>}
-          {copy === 'error' && <p role="status">Выделите ссылку в поле, чтобы скопировать её вручную.</p>}
-        </div>}
-      </fieldset>
-      <div className="answer-actions"><Button type="submit" disabled={busy || imageBusy}>{busy ? 'Сохраняем…' : 'Сохранить профиль'}</Button></div>
+        </li>)}</ul>}
+        <div className="student-resume-skill">
+          <label>Новый навык<input value={skill} maxLength={60} onChange={(event) => setSkill(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addSkill() } }} /></label>
+          <Button type="button" variant="outline" disabled={!skill.trim()} onClick={addSkill}>Добавить навык</Button>
+        </div>
+      </ResumeSection>
+      <ResumeSection title="Видимость" disabled={busy} wide>
+        <div className="student-resume-visibility">
+          <div>
+            <label className="internship-switch"><input type="checkbox" role="switch" checked={fields.openToInternship}
+              onChange={(event) => change({ openToInternship: event.target.checked })} />Открыт к стажировке</label>
+            <label className="internship-switch"><input type="checkbox" role="switch" checked={fields.showLinksToCompanies}
+              onChange={(event) => change({ showLinksToCompanies: event.target.checked })} />Показывать ссылки в пуле кандидатов</label>
+            <p className="muted">Если вы открыты к стажировке, компании видят резюме и названия выполненных кейсов из каталога. Ответы и разборы видит только владелец кейса по вашему согласию.</p>
+          </div>
+          <div>
+            <label className="internship-switch"><input type="checkbox" role="switch" checked={fields.publicEnabled}
+              onChange={(event) => change({ publicEnabled: event.target.checked })} />Включить публичную ссылку</label>
+            <p className="muted">По ссылке будет доступно резюме с добавленными вами ссылками. Настройка применяется после сохранения.</p>
+            {url && <div className="profile-stack student-resume-public-link">
+              <label>Публичная ссылка<input type="url" value={url} readOnly onFocus={(event) => event.currentTarget.select()} /></label>
+              <Button type="button" variant="outline" onClick={() => { void copyLink() }}>Копировать ссылку</Button>
+              {copy === 'copied' && <p role="status">Ссылка скопирована.</p>}
+              {copy === 'error' && <p role="status">Выделите ссылку в поле, чтобы скопировать её вручную.</p>}
+            </div>}
+          </div>
+        </div>
+      </ResumeSection>
+    </div>
+    <div className="student-resume-save answer-actions">
       {status === 'saved' && <p role="status">Профиль сохранён.</p>}
       {status === 'error' && <p role="alert">Не удалось сохранить профиль. Проверьте поля и попробуйте ещё раз.</p>}
-    </form>
-  </Card>
+      <Button type="submit" disabled={busy || imageBusy}>{busy ? 'Сохраняем…' : 'Сохранить профиль'}</Button>
+    </div>
+  </form>
 }
