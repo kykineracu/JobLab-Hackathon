@@ -41,7 +41,7 @@
   height: auto;
   padding-inline: var(--space-4);
   color: var(--muted-foreground);
-  font-weight: 620;
+  font-weight: 600;
 }
 .student-profile-tab-list [role="tab"]:hover { color: var(--primary-deep); background: var(--muted); }
 .student-profile-tab-list [role="tab"][data-state="active"] {
@@ -192,3 +192,10 @@
   .student-profile-tab-list [role="tab"] { transition: none; }
   .student-profile-page .student-profile-tab-panel[data-state="active"] { animation: none; }
 }
+.student-invitation { gap: var(--space-3); border: 1px solid var(--border); }
+.student-invitation .invitation-header { align-items: flex-start; }
+.student-invitation h3 { margin-bottom: var(--space-1); }
+.student-invitation .invitation-next-step { max-width: 70ch; color: var(--foreground); line-height: 1.55; }
+.student-invitation .invitation-hide { justify-self: start; }
+.invitation-hidden-controls { display: grid; justify-items: start; gap: var(--space-2); }
+.invitation-hidden-controls p { font-size: var(--text-ui); }

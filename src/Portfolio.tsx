@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ClipboardList, FileText, Mail, Trophy } from 'lucide-react'
+import { ArrowLeft, BriefcaseBusiness, ClipboardList, Clock3, FileText, Mail, Trophy } from 'lucide-react'
 import type { FormEvent } from 'react'
 import { Button } from './components/ui/button'
 import { Card } from './components/ui/card'
@@ -8,7 +8,7 @@ import { Skeleton } from './components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs'
 import { Textarea } from './components/ui/textarea'
 import { AnswerView } from './components/cases/AnswerView'
-import { caseLink, profileLink, reviewLink, solutionLink } from './urls'
+import { caseLink, reviewLink, solutionLink, studentWorksLink } from './urls'
 import type { Invitation, StudentProfile, StudentResume, StudentWork, Submission } from './contracts'
 import { demoCase, demoInvitation, demoPortfolioItem, demoProfile, demoSubmission } from './demo-data'
 import { SubmissionReview, criterionLabels, workDate } from './SubmissionReview'
@@ -16,6 +16,7 @@ import type { JobLabSource } from './supabase'
 import { ResumeForm } from './Resume'
 import { studentLevel } from './student-progress'
 import './student-profile.css'
+import './work-detail.css'
 
 export const demoWork: StudentWork = {
   submissionId: demoSubmission.id,
@@ -149,7 +150,7 @@ function WorkAnswer({ work, showAnswer = true }: { work: StudentWork; showAnswer
   return <>
     <p className="muted">{work.companyName} · <time dateTime={work.submittedAt}>{workDate.format(new Date(work.submittedAt))}</time></p>
     {work.brief && <p className="case-copy">{work.brief}</p>}
-    {showAnswer && <details className="material" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+    {showAnswer && <details className="material submitted-answer" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>Отправленное решение</summary>{open && <AnswerView snapshot={work} />}
     </details>}
   </>
@@ -162,10 +163,12 @@ const invitationStatus = { sent: 'Получено', accepted: 'Принято',
 export const companyInvitationStatus = { ...invitationStatus, sent: 'Отправлено', cancelled: 'Отменено' }
 export const invitationTitle = { interview: 'Приглашение на знакомство', internship: 'Приглашение на стажировку' }
 
-function StudentInvitation({ invitation, source, onResponse }: {
+function StudentInvitation({ invitation, source, onResponse, hidden, onToggleHidden }: {
   invitation: Invitation
   source?: JobLabSource
   onResponse: (id: string, status: Invitation['status']) => void
+  hidden: boolean
+  onToggleHidden: (id: string) => void
 }) {
   const request = useRef(false)
   const [status, setStatus] = useState<'idle' | 'sending' | 'error'>('idle')
@@ -183,14 +186,21 @@ function StudentInvitation({ invitation, source, onResponse }: {
       request.current = false
     }
   }
-  return <article className="material">
-    <h3>{invitationTitle[invitation.kind]}</h3>
-    <p>{invitation.companyName}{invitation.caseTitle && ' · ' + invitation.caseTitle}</p>
-    <p className="muted" role="status">{invitationStatus[invitation.status]} · <time dateTime={invitation.createdAt}>{workDate.format(new Date(invitation.createdAt))}</time></p>
+  return <article className="material student-invitation">
+    <div className="invitation-header"><div>
+      <h3>{invitationTitle[invitation.kind]}</h3>
+      <p>{invitation.companyName}{invitation.caseTitle && ' · ' + invitation.caseTitle}</p>
+    </div><span className="status-badge" data-invitation-state={invitation.status}>{invitationStatus[invitation.status]}</span></div>
+    <p className="muted">Получено · <time dateTime={invitation.createdAt}>{workDate.format(new Date(invitation.createdAt))}</time></p>
+    {invitation.status === 'accepted' && <p className="invitation-next-step">Вы приняли приглашение. Компания видит ваш ответ. Связь через JobLab пока недоступна, контактные данные в приглашении не указаны.</p>}
+    {invitation.status === 'sent' && <p className="invitation-next-step">Ответьте на приглашение, чтобы компания увидела ваше решение.</p>}
+    {invitation.status === 'declined' && <p className="invitation-next-step">Вы отклонили приглашение. Компания видит ваш ответ.</p>}
+    {invitation.status === 'cancelled' && <p className="invitation-next-step">Компания отменила это приглашение.</p>}
     {source && invitation.status === 'sent' && <div className="answer-actions">
       <Button type="button" disabled={status === 'sending'} onClick={() => { void respond('accepted') }}>Принять</Button>
       <Button type="button" variant="outline" disabled={status === 'sending'} onClick={() => { void respond('declined') }}>Отклонить</Button>
     </div>}
+    {invitation.status !== 'sent' && <Button className="invitation-hide" type="button" variant="outline" onClick={() => onToggleHidden(invitation.id)}>{hidden ? 'Вернуть в список' : 'Скрыть приглашение'}</Button>}
     {status === 'error' && <p role="alert">Не удалось сохранить ответ. Попробуйте ещё раз.</p>}
   </article>
 }
@@ -199,12 +209,26 @@ export function PortfolioLoading() {
   return <div role="status"><span className="sr-only">Загружаем данные</span><Skeleton className="loading-panel" /></div>
 }
 
-export function StudentPortfolio({ source, invitationsOnly = false, onResumeSave }: {
-  source?: JobLabSource; invitationsOnly?: boolean; onResumeSave?: () => void
+export function StudentPortfolio({ source, invitationsOnly = false, showWorks = false, onResumeSave }: {
+  source?: JobLabSource; invitationsOnly?: boolean; showWorks?: boolean; onResumeSave?: () => void
 }) {
   const [data, setData] = useState<StudentData | null>(source ? null : demoData)
   const [error, setError] = useState(false)
   const [revision, setRevision] = useState(0)
+  const storageKey = 'joblab:hidden-invitations:' + (source?.userId ?? 'demo')
+  const [hiddenIds, setHiddenIds] = useState<string[]>(() => {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
+      return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : []
+    } catch { return [] }
+  })
+  const [showHidden, setShowHidden] = useState(false)
+
+  function toggleHidden(id: string) {
+    const next = hiddenIds.includes(id) ? hiddenIds.filter((item) => item !== id) : [...hiddenIds, id]
+    setHiddenIds(next)
+    try { localStorage.setItem(storageKey, JSON.stringify(next)) } catch { /* Still hide it for this session. */ }
+  }
 
   useEffect(() => {
     if (!source) return
@@ -237,15 +261,23 @@ export function StudentPortfolio({ source, invitationsOnly = false, onResumeSave
 
   const completed = new Set(data?.works.filter((work) => work.status !== 'pending').map((work) => work.caseId)).size
   const { level } = studentLevel(completed)
+  const hiddenInvitations = data?.invitations.filter((invitation) => hiddenIds.includes(invitation.id) && invitation.status !== 'sent') ?? []
+  const visibleInvitations = data?.invitations.filter((invitation) => !hiddenIds.includes(invitation.id) || invitation.status === 'sent') ?? []
 
   const invitationList = data && <Card className="panel">
     {!invitationsOnly && <h2>Приглашения</h2>}
     {data.invitations.length === 0 && <p className="muted">Приглашений пока нет.</p>}
-    {data.invitations.map((invitation) => <StudentInvitation key={invitation.id} invitation={invitation} source={source}
+    {data.invitations.length > 0 && visibleInvitations.length === 0 && <p className="muted">Все обработанные приглашения скрыты.</p>}
+    {[...visibleInvitations, ...(showHidden ? hiddenInvitations : [])].map((invitation) => <StudentInvitation key={invitation.id} invitation={invitation} source={source}
+      hidden={hiddenIds.includes(invitation.id) && invitation.status !== 'sent'} onToggleHidden={toggleHidden}
       onResponse={(id, status) => setData((current) => current && ({
         ...current,
         invitations: current.invitations.map((entry) => entry.id === id ? { ...entry, status } : entry),
       }))} />)}
+    {hiddenInvitations.length > 0 && <div className="invitation-hidden-controls">
+      <Button type="button" variant="outline" onClick={() => setShowHidden((value) => !value)}>{showHidden ? 'Скрыть обработанные' : `Показать скрытые (${hiddenInvitations.length})`}</Button>
+      <p className="muted">Скрытые приглашения сохраняются только в этом браузере.</p>
+    </div>}
   </Card>
 
   return <div className={invitationsOnly ? undefined : 'student-profile-page'}>
@@ -257,7 +289,7 @@ export function StudentPortfolio({ source, invitationsOnly = false, onResumeSave
       </div>}
     </div>
     {error ? <p role="alert">Не удалось загрузить профиль. <Button variant="outline" onClick={() => setRevision((value) => value + 1)}>Повторить</Button></p>
-      : !data ? <PortfolioLoading /> : invitationsOnly ? invitationList : <Tabs defaultValue="resume" className="student-profile-tabs">
+      : !data ? <PortfolioLoading /> : invitationsOnly ? invitationList : <Tabs defaultValue={showWorks ? 'works' : 'resume'} className="student-profile-tabs">
         <TabsList className="student-profile-tab-list" aria-label="Разделы профиля">
           <TabsTrigger value="resume"><FileText aria-hidden="true" />{source && data.resume ? 'Резюме' : 'Данные профиля'}</TabsTrigger>
           <TabsTrigger value="works"><ClipboardList aria-hidden="true" />Завершённые работы</TabsTrigger>
@@ -310,30 +342,57 @@ export function PortfolioReview({ submissionId, source, solutionOnly = false }: 
       if (!source) return submissionId === demoSubmission.id ? { submission: demoSubmission, work: demoWork, previous: null } : null
       const [submission, [work]] = await Promise.all([source.getSubmission(submissionId), source.listStudentWorks(submissionId)])
       if (!submission || !work) return null
-      const previous = submission.previousSubmissionId ? await source.getSubmission(submission.previousSubmissionId) : null
+      const previous = !solutionOnly && submission.previousSubmissionId
+        ? await source.getSubmission(submission.previousSubmissionId) : null
       return { submission, work, previous }
     }
     void load().then((result) => { if (active) setData(result) }).catch(() => { if (active) setError(true) })
     return () => { active = false }
-  }, [source, submissionId])
+  }, [source, submissionId, solutionOnly])
 
-  return <>
-    <a className="back-link" href={profileLink}>К профилю</a>
-    <div className="intro editor-intro"><h1>{solutionOnly ? 'Решение работы' : 'Разбор работы'}</h1>{data && <p>{data.work.title}</p>}</div>
-    {error ? <p role="alert">Не удалось загрузить разбор. Обновите страницу.</p>
-      : data === undefined ? <PortfolioLoading />
-        : data && solutionOnly
-          ? <Card className="panel portfolio-review">
-            <AnswerView snapshot={data.submission} />
-            {data.submission.status === 'ready' && <Button asChild variant="outline"><a href={reviewLink(data.submission.id)}>Открыть разбор</a></Button>}
-          </Card>
-          : data?.submission.status === 'ready' ? <Card className="panel portfolio-review">
-            <SubmissionReview submission={data.submission} previous={data.previous} example={!source} />
+  const hasReview = data?.submission.status === 'ready'
+  return <div className="work-detail">
+    <a className="back-link work-detail-back" href={studentWorksLink}>
+      <ArrowLeft size={18} aria-hidden="true" /> К завершённым работам
+    </a>
+    <header className="work-detail-header">
+      <h1>{solutionOnly ? 'Решение работы' : 'Разбор работы'}</h1>
+      {data && <>
+        <p className="work-detail-title">{data.work.title}</p>
+        <ul className="work-detail-meta">
+          <li><BriefcaseBusiness size={17} aria-hidden="true" /> {data.work.companyName}</li>
+          <li><Clock3 size={17} aria-hidden="true" /> <time dateTime={data.work.submittedAt}>{workDate.format(new Date(data.work.submittedAt))}</time></li>
+          {data.work.status === 'pending' && <li className="status-badge" data-closed="true">Без ИИ-разбора</li>}
+        </ul>
+      </>}
+    </header>
+    {error ? <p className="work-detail-panel" role="alert">
+      {solutionOnly ? 'Не удалось загрузить решение. Обновите страницу.' : 'Не удалось загрузить разбор. Обновите страницу.'}
+    </p> : data === undefined ? <PortfolioLoading />
+      : data ? <>
+        {hasReview && <nav className="work-detail-nav" aria-label="Разделы работы">
+          <a href={solutionLink(submissionId)} aria-current={solutionOnly ? 'page' : undefined}>
+            <FileText size={17} aria-hidden="true" /> Решение
+          </a>
+          <a href={reviewLink(submissionId)} aria-current={solutionOnly ? undefined : 'page'}>
+            <ClipboardList size={17} aria-hidden="true" /> Разбор
+          </a>
+        </nav>}
+        {solutionOnly ? <section className="work-detail-panel work-detail-solution" aria-labelledby="work-solution-heading">
+          <h2 id="work-solution-heading">Отправленное решение</h2>
+          <AnswerView snapshot={data.submission} />
+        </section> : data.submission.status === 'ready' ? <>
+          <SubmissionReview submission={data.submission} previous={data.previous} example={!source} portfolio />
+          {(source || data.work.caseSlug) && <section className="work-detail-panel" aria-labelledby="work-access-heading">
+            <h2 id="work-access-heading">{source ? 'Доступ к работе' : 'Попытка в кейсе'}</h2>
             {source && <Sharing work={data.work} source={source} />}
-            {data.work.caseSlug && <Button asChild variant="outline"><a href={caseLink(data.work.caseSlug, data.submission.id)}>Открыть попытку в кейсе</a></Button>}
-          </Card>
-          : <p>Разбор недоступен.</p>}
-  </>
+            {data.work.caseSlug && <div className="answer-actions">
+              <Button asChild variant="outline"><a href={caseLink(data.work.caseSlug, data.submission.id)}>Открыть попытку в кейсе</a></Button>
+            </div>}
+          </section>}
+        </> : <p className="work-detail-panel">Разбор недоступен.</p>}
+      </> : <p className="work-detail-panel">{solutionOnly ? 'Решение недоступно.' : 'Разбор недоступен.'}</p>}
+  </div>
 }
 
 export function CaseProposalForm({ companyId, source, onSubmitted }: {

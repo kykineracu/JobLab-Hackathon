@@ -7,7 +7,7 @@
 
 .dashboard-heading h1 {
   margin: 0;
-  font: 800 var(--text-title)/1.1 var(--font-heading);
+  font: 600 var(--text-title)/1.1 var(--font-heading);
   letter-spacing: -.04em;
 }
 
@@ -18,7 +18,7 @@
 
 .student-dashboard :is(h2, h3) {
   font-family: var(--font-heading);
-  font-weight: 800;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
@@ -165,7 +165,7 @@
   block-size: 100%;
   overflow-wrap: anywhere;
 }
-.dashboard-project-role { color: var(--primary-deep); font-size: 13px; font-weight: 650; }
+.dashboard-project-role { color: var(--primary-deep); font-size: 13px; font-weight: 600; }
 .dashboard-project-meta { display: flex; align-items: center; gap: var(--space-2); color: var(--muted-foreground); font-size: 13px; }
 .dashboard-project-meta svg { flex: none; }
 .dashboard-project-meta > span { min-inline-size: 0; }

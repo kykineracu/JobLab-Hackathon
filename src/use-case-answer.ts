@@ -119,7 +119,9 @@ export function useCaseAnswer(jobCase: Case, draft: Draft | null, previousSubmis
       if (mounted.current && currentSubmission.current === reviewId) {
         setReviewError(error instanceof FunctionsHttpError && error.context.status === 429
           ? 'Сервис проверки перегружен. Повторите разбор позже.'
-          : 'Не удалось получить разбор. Попробуйте ещё раз.')
+          : error instanceof FunctionsHttpError && error.context.status === 503
+            ? 'Сервис разбора временно недоступен. Повторите попытку позже.'
+            : 'Не удалось получить разбор. Попробуйте ещё раз.')
       }
     } finally {
       try {
@@ -146,7 +148,7 @@ export function useCaseAnswer(jobCase: Case, draft: Draft | null, previousSubmis
   }, [source, reviewId, reviewStatus, reviewError, requestReview])
 
   useEffect(() => {
-    if (!source || !reviewId || (reviewStatus !== 'pending' && reviewStatus !== 'processing')) return
+    if (!source || !reviewId || (reviewStatus !== 'pending' && reviewStatus !== 'processing') || (reviewStatus === 'pending' && reviewError)) return
     let active = true
     const poll = window.setInterval(() => {
       void source.getSubmission(reviewId).then((updated) => {

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowDown, ArrowLeft, ArrowRight, BriefcaseBusiness, Check, Clock3, FileText, FolderOpen, Grid2X2, GraduationCap, LayoutDashboard, List, Mail, PanelLeftClose, PanelLeftOpen, Search, SlidersHorizontal, UsersRound } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, BriefcaseBusiness, Check, Clock3, FileText, FolderOpen, Grid2X2, GraduationCap, LayoutDashboard, LibraryBig, List, Mail, PanelLeftClose, PanelLeftOpen, Search, SlidersHorizontal, UsersRound } from 'lucide-react'
 import { ToggleGroup } from 'radix-ui'
 import { Button } from '@/components/ui/button'
 import { CatalogSelect } from '@/components/ui/catalog-select'
@@ -32,7 +32,7 @@ import type { JobLabSource } from './supabase'
 import { useCaseAnswer } from './use-case-answer'
 import { useCatalogMotion } from './use-catalog-motion'
 import { loadWorkspace, type Workspace } from './workspace'
-import { caseLink, catalogLink, companyLink, companyWorksLink, dashboardLink, profileLink, publicResumeLink, studentInvitationsLink } from './urls'
+import { caseLink, catalogLink, companyLink, companyWorksLink, dashboardLink, profileLink, publicResumeLink, studentInvitationsLink, studentWorksLink } from './urls'
 
 const CaseFunnel = lazy(() => import('./components/cases/Funnel').then(({ CaseFunnel }) => ({ default: CaseFunnel })))
 
@@ -74,11 +74,12 @@ const practiceStates = { all: 'Весь прогресс', new: 'Новые', dr
 type CatalogState = keyof typeof practiceStates
 type CatalogCase = Awaited<ReturnType<JobLabSource['listCases']>>[number]
 
-function Catalog({ source, query, setQuery, student }: {
+function Catalog({ source, query, setQuery, student, company }: {
   source?: JobLabSource
   query: string
   setQuery: (value: string) => void
   student: boolean
+  company: boolean
 }) {
   const [catalog, setCatalog] = useState<CatalogCase[] | 'error' | null>(() => source ? null : demoCases.map((item) => ({
     ...item, submittedCount: demoReceipts(item.id).length + Number(item.id === demoSubmission.caseId),
@@ -168,7 +169,7 @@ function Catalog({ source, query, setQuery, student }: {
     <div className="intro catalog-intro">
       <div>
         <h1>Каталог кейсов</h1>
-        <p>Задачи компаний и учебные кейсы для первых работ в портфолио.</p>
+        <p>{company ? 'Посмотрите опубликованные задания компаний и учебные кейсы.' : 'Задачи компаний и учебные кейсы для первых работ в портфолио.'}</p>
         {!mobile && catalog.length > 0 && filters}
       </div>
       {(student || !source) && catalog.length > 0 && activity !== 'error' && <div className="catalog-progress">
@@ -177,7 +178,7 @@ function Catalog({ source, query, setQuery, student }: {
       </div>}
     </div>
     {activity === 'error' && <p role="alert">Не удалось загрузить ваш прогресс. Обновите страницу.</p>}
-    {mobile && !recent && catalog.length > 0 && !key && <section className="practice-banner" aria-labelledby="practice-heading">
+    {mobile && !company && !recent && catalog.length > 0 && !key && <section className="practice-banner" aria-labelledby="practice-heading">
       <div className="practice-banner-content">
         <h2 id="practice-heading">Попробуйте себя в новой роли</h2>
         <Button type="button" onClick={() => casesHeading.current?.focus()}>К списку кейсов <ArrowDown /></Button>
@@ -222,7 +223,7 @@ function Catalog({ source, query, setQuery, student }: {
             const artwork = item.slug === 'mobile-funnel' ? 'funnel' : item.slug === 'delivery-price' ? 'delivery' : cover
             const open = available(item)
             const previous = open && state === 'draft' ? undefined : submission?.id
-            const action = open && state === 'draft' ? 'Продолжить'
+            const action = company ? 'Открыть кейс' : open && state === 'draft' ? 'Продолжить'
               : submission?.status === 'ready' ? 'Открыть разбор' : submission ? 'Открыть решение' : 'Начать'
             return <Card key={item.id} className="case-card">
               {!mobile && <div className="case-cover" data-cover={artwork} aria-hidden="true" />}
@@ -245,7 +246,7 @@ function Catalog({ source, query, setQuery, student }: {
                   {!!item.submittedCount && <span>Решений отправлено: {item.submittedCount}</span>}
                 </div>
                 <div className="case-footer">
-                  {!open && !previous ? <>
+                  {!company && !open && !previous ? <>
                     <Button type="button" className="case-action" disabled aria-describedby={'closed-' + item.id}>Начать</Button>
                     <span id={'closed-' + item.id}>Компания закрыла приём решений.</span>
                   </> : <Button asChild className="case-action" data-glass-tone={state === 'draft' ? 'soft' : undefined}>
@@ -278,18 +279,21 @@ function Editor({ slug, initialTab, submissionId, source, draftAccess }: {
   source?: JobLabSource
   draftAccess: DraftAccess
 }) {
+  const readOnly = draftAccess === 'company'
   const [result, setResult] = useState<{ workspace: Workspace | null } | { error: true } | null>(null)
   useEffect(() => {
     let active = true
     const item = source ? undefined : demoCases.find((entry) => entry.slug === slug)
-    const load = source ? loadWorkspace(source, slug, submissionId)
+    const load = source ? readOnly
+      ? source.getCase(slug).then((jobCase) => jobCase ? { jobCase, draft: null, submission: null } : null)
+      : loadWorkspace(source, slug, submissionId)
       : Promise.resolve(item ? {
         jobCase: item, draft: getDemoDraft(item.id), submission: getDemoSubmission(item.id, submissionId),
       } : null)
     void load.then((workspace) => { if (active) setResult({ workspace }) })
       .catch(() => { if (active) setResult({ error: true }) })
     return () => { active = false }
-  }, [slug, submissionId, source])
+  }, [slug, submissionId, source, readOnly])
 
   useEffect(() => {
     if (source && draftAccess === 'student' && result && 'workspace' in result && result.workspace && !submissionId) {
@@ -301,7 +305,9 @@ function Editor({ slug, initialTab, submissionId, source, draftAccess }: {
     <a className="back-link" href={catalogLink}><ArrowLeft size={18} aria-hidden="true" /> Все кейсы</a>
     {!result ? <Loading label="Загружаем кейс" detail />
       : 'error' in result ? <p role="alert">Не удалось загрузить кейс. Обновите страницу или вернитесь в каталог.</p>
-        : result.workspace ? <EditorContents workspace={result.workspace} initialTab={initialTab} source={source} draftAccess={draftAccess} />
+        : result.workspace ? (readOnly
+          ? <><CasePreviewHeading jobCase={result.workspace.jobCase} /><CaseMaterials jobCase={result.workspace.jobCase} /></>
+          : <EditorContents workspace={result.workspace} initialTab={initialTab} source={source} draftAccess={draftAccess} />)
           : <div className="intro editor-intro"><h1>Кейс не найден</h1><p>Проверьте ссылку или выберите опубликованный кейс в каталоге.</p></div>}
   </>
 }
@@ -327,6 +333,11 @@ function CaseMaterials({ jobCase }: { jobCase: Case }) {
   </Card>
 }
 
+function CasePreviewHeading({ jobCase }: { jobCase: Case }) {
+  return <div className="intro editor-intro"><p>{jobCase.role}</p><h1>{jobCase.title}</h1>
+    <p>{jobCase.companyName}{jobCase.durationMinutes > 0 && ' · ' + jobCase.durationMinutes + ' мин'}</p></div>
+}
+
 function StudentCasePreview({ jobCase }: { jobCase: Case }) {
   const mobile = useSyncExternalStore(subscribeToLayout, isMobileLayout)
   const [tab, setTab] = useState('materials')
@@ -340,8 +351,7 @@ function StudentCasePreview({ jobCase }: { jobCase: Case }) {
   </Card>
   return <>
     <div className="preview-banner" role="status">Режим предпросмотра — вы видите кейс так, как его видит студент. Отправка решения недоступна.</div>
-    <div className="intro editor-intro"><p>{jobCase.role}</p><h1>{jobCase.title}</h1>
-      <p>{jobCase.companyName}{jobCase.durationMinutes > 0 && ' · ' + jobCase.durationMinutes + ' мин'}</p></div>
+    <CasePreviewHeading jobCase={jobCase} />
     {mobile ? <Tabs value={tab} onValueChange={setTab} className="editor-tabs">
       <TabsList aria-label="Предпросмотр кейса" className="workspace-tabs">
         <TabsTrigger value="materials">Задание</TabsTrigger><TabsTrigger value="answer">Решение</TabsTrigger>
@@ -471,9 +481,10 @@ function EditorContents({ workspace, initialTab, source, draftAccess }: {
             {submission ? <>
               <p className="muted" role="status">{submission.status === 'pending' && !source
                 ? 'Ответ сохранён в браузере.' : submission.status === 'pending' && !jobCase.aiReviewEnabled
-                  ? 'Ответ сохранён.' : statuses[submission.status]} · <time dateTime={submission.submittedAt}>{date.format(new Date(submission.submittedAt))}</time></p>
+                  ? 'Ответ сохранён.' : submission.status === 'pending' && editor.reviewError
+                    ? 'Разбор не запущен' : statuses[submission.status]} · <time dateTime={submission.submittedAt}>{date.format(new Date(submission.submittedAt))}</time></p>
               {submission.status === 'ready' ? <SubmissionReview key={submission.id} submission={submission} previous={previous} example={example} />
-                : <><details className="material"><summary>Отправленное решение</summary><AnswerView snapshot={submission} /></details>
+                : <><details className="material submitted-answer"><summary>Отправленное решение</summary><AnswerView snapshot={submission} /></details>
                   {previous && <AttemptComparison earlier={previous} current={submission} />}</>}
               {previous && <a href={caseLink(jobCase.slug, previous.id)}>Открыть предыдущую попытку</a>}
               {(submission.status === 'ready' || (!jobCase.aiReviewEnabled && submission.status === 'pending')) && source && canEdit &&
@@ -540,10 +551,11 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
   const isCompanyWorks = section === companyWorksLink
   const isPublicResume = section === publicResumeLink
   const isCompany = draftAccess === 'company'
+  const isCompanyCatalog = isCompany && section === catalogLink
   const isLoadingRole = draftAccess === 'loading'
   const canViewProfile = draftAccess === 'student' || draftAccess === 'demo'
   const isDashboard = section === dashboardLink
-  const isCatalog = !isCompany && !slug && !isProfile && !isDashboard && !isCompanyWorks && !isLoadingRole
+  const isCatalog = (!isCompany || isCompanyCatalog) && !slug && !isProfile && !isDashboard && !isCompanyWorks && !isLoadingRole
   const companyId = isCompanyWorks ? detail : undefined
   const loadResume = useCallback(() => draftAccess === 'student' && source && !isPublicResume
     ? source.getStudentResume() : Promise.resolve(null), [draftAccess, source, isPublicResume])
@@ -551,8 +563,8 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
   const studentProfile = !source ? demoProfile : resume ?? undefined
 
   useEffect(() => {
-    if (isCompany && !isCompanyWorks && !isPublicResume) window.location.replace(companyLink())
-  }, [isCompany, isCompanyWorks, isPublicResume])
+    if (isCompany && !isCompanyWorks && !isPublicResume && !isCompanyCatalog) window.location.replace(companyLink())
+  }, [isCompany, isCompanyWorks, isPublicResume, isCompanyCatalog])
 
   useEffect(() => {
     if (isCatalog && focusSearch.current) {
@@ -591,7 +603,7 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
 
   const companyNav = [
     { path: 'обзор', label: 'Кабинет компании', mobile: 'Кабинет', Icon: LayoutDashboard },
-    { path: 'кейсы', label: 'Кейсы', mobile: 'Кейсы', Icon: FolderOpen },
+    { path: 'кейсы', label: 'Мои кейсы', mobile: 'Мои кейсы', Icon: FolderOpen },
     { path: 'кандидаты', label: 'Пул кандидатов', mobile: 'Кандидаты', Icon: UsersRound },
     { path: 'приглашения', label: 'Приглашения', mobile: 'Приглашения', Icon: Mail },
   ]
@@ -610,11 +622,14 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
   function links(mobile: boolean) {
     if (isLoadingRole) return null
     const activeCompanyPage = isCompanyWorks && page !== 'предложения' ? page || 'обзор' : 'обзор'
-    const items = isCompany ? companyNav.map((item) => ({
-      ...item,
-      path: companyLink(item.path, companyId),
-      active: item.path === activeCompanyPage,
-    })) : studentNav.map((item) => ({ ...item, mobile: item.label }))
+    const items = isCompany ? [
+      ...companyNav.map((item) => ({
+        ...item,
+        path: companyLink(item.path, companyId),
+        active: isCompanyWorks && item.path === activeCompanyPage,
+      })),
+      { path: catalogLink, label: 'Каталог кейсов', mobile: 'Каталог', active: isCompanyCatalog, Icon: LibraryBig },
+    ] : studentNav.map((item) => ({ ...item, mobile: item.label }))
 
     return items.map(({ path, label, mobile: short, active, Icon }) => {
       const link = <a key={path} href={path} aria-label={mobile ? undefined : label} aria-current={active ? 'page' : undefined}>
@@ -647,27 +662,27 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
     </aside>
     <div className="app-body">
       <header className="topbar">
-        <span className="topbar-label">{isCatalog ? 'Практика' : isCompany ? 'Работодателю' : 'Рабочее пространство'}</span>
+        <span className="topbar-label">{isCompanyCatalog ? 'Каталог' : isCatalog ? 'Практика' : isCompany ? 'Работодателю' : 'Рабочее пространство'}</span>
         {isCatalog && <label className="search"><Search size={19} aria-hidden="true" /><span className="sr-only">Поиск по кейсам</span><input ref={searchInput} type="search" placeholder="Поиск по кейсам" value={query} onChange={(event) => setQuery(event.target.value)} /></label>}
         <div className="topbar-account"><ThemeToggle />{accountControl}</div>
       </header>
       <main id="main-content" className="main-content" ref={content} tabIndex={-1}>
         {isLoadingRole ? <Loading label="Загружаем профиль" />
-          : isCompany && source ? <CompanyPortfolio key={route} route={isCompanyWorks ? route.split('/').slice(1) : []} source={source}
+          : isCompany && source && !isCompanyCatalog ? <CompanyPortfolio key={route} route={isCompanyWorks ? route.split('/').slice(1) : []} source={source}
             renderPreview={(jobCase) => <StudentCasePreview key={jobCase.id} jobCase={jobCase} />} />
             : isDashboard && canViewProfile ? <StudentDashboard source={source} profile={studentProfile} />
             : isProfile && canViewProfile ? ((page === 'разбор' || page === 'решение') && detail
               ? <PortfolioReview key={detail + page} submissionId={detail} source={source} solutionOnly={page === 'решение'} />
-              : <StudentPortfolio key={page === 'приглашения' ? 'invitations' : 'profile'} source={source}
+              : <StudentPortfolio key={page || 'profile'} source={source} showWorks={route === studentWorksLink}
                 invitationsOnly={page === 'приглашения'} onResumeSave={reloadResume} />)
               : isProfile || isDashboard || isCompanyWorks ? <p>{draftAccess === 'guest'
                 ? 'Войдите в пилотный аккаунт, чтобы открыть раздел.'
                 : draftAccess === 'error' ? draftMessages.error : 'Раздел недоступен для вашего аккаунта.'}</p>
                 : slug ? <Editor key={route} slug={slug} initialTab={detail === 'review' ? 'review' : 'answer'} submissionId={detail === 'review' ? submissionId : undefined} source={source} draftAccess={draftAccess} />
-                  : <Catalog key={draftAccess} student={draftAccess === 'student'} source={source} query={query} setQuery={setQuery} />}
+                  : <Catalog key={draftAccess} student={draftAccess === 'student'} company={isCompany} source={source} query={query} setQuery={setQuery} />}
       </main>
     </div>
-    <nav className="mobile-nav" data-student={canViewProfile || undefined} aria-label="Навигация на телефоне">
+    <nav className="mobile-nav" data-company={isCompany || undefined} data-student={canViewProfile || undefined} aria-label="Навигация на телефоне">
       {links(true)}
       {!isCompany && !isLoadingRole && <button type="button" onClick={openSearch}><Search size={20} aria-hidden="true" /><span>Поиск</span></button>}
       {avatarLink}

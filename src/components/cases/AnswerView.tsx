@@ -36,7 +36,10 @@ export function AnswerView({ snapshot, location }: { snapshot: AnswerSnapshot; l
   const data = snapshot.structured
   if (!data) {
     const active = location?.field === '$answer'
-    return <p className="answer-text" tabIndex={active ? -1 : undefined} data-evidence-target={active ? '' : undefined}>
+    if (/^\s*(?:async\s+)?function\s+[\w$]+\s*\(/.test(snapshot.answer)) {
+      return <ReadOnlyCode source={snapshot.answer} location={active ? location : undefined} />
+    }
+    return <p className="answer-text answer-plain" tabIndex={active ? -1 : undefined} data-evidence-target={active ? '' : undefined}>
       {active ? highlight(snapshot.answer, location.start, location.end) : snapshot.answer}
     </p>
   }

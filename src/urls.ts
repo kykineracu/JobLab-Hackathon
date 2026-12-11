@@ -12,6 +12,7 @@ export const reviewLink = (id: string) => profileLink + '/разбор/' + encod
 
 export const solutionLink = (id: string) => profileLink + '/решение/' + encodeURIComponent(id)
 
+export const studentWorksLink = profileLink + '/работы'
 export const studentInvitationsLink = profileLink + '/приглашения'
 export const publicResumeLink = '#резюме'
 

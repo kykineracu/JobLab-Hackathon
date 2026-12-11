@@ -12,7 +12,7 @@ import type { ActivityScore } from './company-filters'
 import { byScore, matchesCompanyWork, uniqueOptions } from './company-filters'
 import type { Case, Candidate, CompanyCase, CompanyCaseSettings, CompanyCaseWork, CompanyInvitation, CompanyProfile, CompanyWorkspace, Invitation } from './contracts'
 import type { JobLabSource } from './supabase'
-import { candidateLink, companyCaseLink, companyLink } from './urls'
+import { candidateLink, catalogLink, companyCaseLink, companyLink } from './urls'
 
 export function useWorkspaceLoad<T>(load: () => Promise<T>, refresh = false) {
   const [data, setData] = useState<T>()
@@ -615,6 +615,7 @@ export function CompanyPortfolio({ source, route, renderPreview }: {
               </dl>
               <div className="answer-actions">
                 <Button asChild><a href={companyLink('кейсы', company.id)}>Мои кейсы</a></Button>
+                <Button asChild variant="outline"><a href={catalogLink}>Каталог кейсов</a></Button>
                 <Button asChild variant="outline"><a href={companyLink('приглашения', company.id)}>Приглашения</a></Button>
               </div>
             </header>

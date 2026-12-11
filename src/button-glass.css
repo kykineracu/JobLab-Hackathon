@@ -127,3 +127,28 @@
     animation: glass-reflection 440ms ease-out both;
   }
 }
+
+[data-theme="dark"] :is(.company-dashboard [data-variant="default"], [data-glass-tone="prominent"], .case-card .case-action) {
+  --press-glint: rgb(214 194 255 / .28);
+  border: 1px solid transparent;
+  background: var(--primary);
+  box-shadow: none;
+  color: var(--primary-foreground);
+  text-shadow: none;
+}
+
+[data-theme="dark"] :is(.company-dashboard [data-variant="default"], [data-glass-tone="prominent"], .case-card .case-action):hover {
+  background: var(--primary-deep);
+  color: var(--primary-foreground);
+}
+
+[data-theme="dark"] .case-card .case-action:not([data-glass-tone="soft"]) {
+  border-color: var(--input);
+  background: var(--secondary);
+  color: var(--primary-deep);
+}
+
+[data-theme="dark"] .case-card .case-action:not([data-glass-tone="soft"]):not(:disabled):hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}

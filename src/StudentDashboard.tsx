@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { ArrowRight, CheckCircle2, ChevronRight, Clock3, FileText, FolderOpen, Mail, Sparkles, Trophy } from 'lucide-react'
+import { ArrowRight, CheckCircle2, ChevronRight, Clock3, FileText, FolderOpen, Mail, Trophy } from 'lucide-react'
 import { Button } from './components/ui/button'
 import { Progress } from './components/ui/progress'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs'
@@ -199,7 +199,7 @@ function DashboardContents({ data, direction, source }: {
 
     <section className="dashboard-recommendations" aria-labelledby="dashboard-recommendations-heading">
       <div className="dashboard-section-heading">
-        <h2 id="dashboard-recommendations-heading"><Sparkles size={21} aria-hidden="true" /> Рекомендованные проекты</h2>
+        <h2 id="dashboard-recommendations-heading">Рекомендованные проекты</h2>
         <Button variant="outline" asChild><a href={catalogLink}>Все кейсы <ArrowRight aria-hidden="true" /></a></Button>
       </div>
       {recommended.length ? <ul className="dashboard-projects">
