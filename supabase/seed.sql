@@ -83,3 +83,7 @@ update public.cases set expected_result = 'Сравнение долей пов�
 where slug = 'repeat-orders';
 update public.cases set expected_result = 'Расчёт конверсии, изменение для проверки и метрика успеха'
 where slug = 'mobile-funnel';
+
+-- Local synthetic sources remain training cases when seed runs after migrations.
+update public.cases set source_kind = 'training'
+where company_id in ('7a010000-0000-4000-8000-000000000001','7a010000-0000-4000-8000-000000000002','7a010000-0000-4000-8000-000000000003');

@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowDown, ArrowLeft, ArrowRight, BarChart3, BriefcaseBusiness, Check, Clock3, Code2, FileText, Grid2X2, Layers3, List, Megaphone, Search, SlidersHorizontal, UserRound } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, BriefcaseBusiness, Check, Clock3, FileText, FolderOpen, Grid2X2, GraduationCap, LayoutDashboard, List, Mail, PanelLeftClose, PanelLeftOpen, Search, SlidersHorizontal, UserRound, UsersRound } from 'lucide-react'
 import { ToggleGroup } from 'radix-ui'
 import { Button } from '@/components/ui/button'
 import { CatalogSelect } from '@/components/ui/catalog-select'
@@ -12,30 +12,33 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Toaster } from '@/components/ui/sonner'
-import { TooltipProvider } from '@/components/ui/tooltip'
+import { Brand, BrandImage, ThemeToggle } from '@/components/ui/brand'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { toast } from 'sonner'
 import { AnswerFields } from './components/cases/AnswerFields'
 import { AnswerView } from './components/cases/AnswerView'
 import { answerChecklist, initialSnapshot, sameSnapshot } from './answer-formats'
-import { demoDraftKey, getDemoDraft, getDemoSubmission, listDemoActivity, readStored } from './demo-workspace'
-import type { AnswerSnapshot, CaseActivity, Submission } from './contracts'
+import { demoDraftKey, demoReceipts, getDemoDraft, getDemoSubmission, listDemoActivity, readStored } from './demo-workspace'
+import type { AnswerSnapshot, Case, CaseActivity, Submission } from './contracts'
 import { cases as demoCases } from './catalog'
 import { demoSubmission } from './demo-data'
-import { CompanyPortfolio, PortfolioReview, ReadyWorkSharing, StudentPortfolio } from './Portfolio'
+import { PortfolioReview, StudentPortfolio, WorkSharing } from './Portfolio'
+import { CompanyPortfolio, useWorkspaceLoad } from './Company'
+import { ProfileImage, ResumeCard } from './Resume'
 import { AttemptComparison, SubmissionReview, workDate as date } from './SubmissionReview'
 import type { JobLabSource } from './supabase'
 import { useCaseAnswer } from './use-case-answer'
 import { useCatalogMotion } from './use-catalog-motion'
 import { loadWorkspace, type Workspace } from './workspace'
-import { caseLink, catalogLink, companyWorksLink, profileLink } from './urls'
+import { caseLink, catalogLink, companyLink, companyWorksLink, profileLink, publicResumeLink, studentInvitationsLink } from './urls'
 
 const CaseFunnel = lazy(() => import('./components/cases/Funnel').then(({ CaseFunnel }) => ({ default: CaseFunnel })))
 
 function rolePresentation(role: string) {
-  if (/разработ|javascript/i.test(role)) return { Icon: Code2, cover: 'code' }
-  if (/маркет/i.test(role)) return { Icon: Megaphone, cover: 'marketing' }
-  if (/дизайн/i.test(role)) return { Icon: Layers3, cover: 'design' }
-  return { Icon: BarChart3, cover: 'analytics' }
+  if (/разработ|javascript/i.test(role)) return 'code'
+  if (/маркет/i.test(role)) return 'marketing'
+  if (/дизайн/i.test(role)) return 'design'
+  return 'analytics'
 }
 const statuses = { ready: 'Разбор готов', pending: 'В очереди', processing: 'Идёт разбор', failed: 'Разбор завершился ошибкой' }
 
@@ -62,8 +65,9 @@ function subscribeToLayout(listener: () => void) {
   return () => mobileLayout.removeEventListener('change', listener)
 }
 const isMobileLayout = () => mobileLayout.matches
+const sidebarPreferenceKey = 'joblab-sidebar-collapsed'
 
-const practiceStates = { all: 'Все статусы', new: 'Новые', draft: 'В работе', submitted: 'Отправленные', ready: 'С разбором' }
+const practiceStates = { all: 'Весь прогресс', new: 'Новые', draft: 'В работе', submitted: 'Отправленные', ready: 'С разбором' }
 
 type CatalogState = keyof typeof practiceStates
 type CatalogCase = Awaited<ReturnType<JobLabSource['listCases']>>[number]
@@ -74,11 +78,16 @@ function Catalog({ source, query, setQuery, student }: {
   setQuery: (value: string) => void
   student: boolean
 }) {
-  const [catalog, setCatalog] = useState<CatalogCase[] | 'error' | null>(source ? null : demoCases)
+  const [catalog, setCatalog] = useState<CatalogCase[] | 'error' | null>(() => source ? null : demoCases.map((item) => ({
+    ...item, submittedCount: demoReceipts(item.id).length + Number(item.id === demoSubmission.caseId),
+  })))
   const [activity, setActivity] = useState<CaseActivity[] | 'error'>(() => source ? [] : listDemoActivity(demoCases))
   const [role, setRole] = useState('all')
   const [filter, setFilter] = useState<CatalogState>('all')
-  const [company, setCompany] = useState('')
+  const [origin, setOrigin] = useState('all')
+  const [availability, setAvailability] = useState('all')
+  const [sort, setSort] = useState('new')
+  const [revision, setRevision] = useState(0)
   const [view, setView] = useState('grid')
   const mobile = useSyncExternalStore(subscribeToLayout, isMobileLayout)
   const results = useRef<HTMLDivElement>(null)
@@ -92,7 +101,7 @@ function Catalog({ source, query, setQuery, student }: {
     if (student) void source.listCaseActivity().then((entries) => { if (active) setActivity(entries) })
       .catch(() => { if (active) setActivity('error') })
     return () => { active = false }
-  }, [source, student])
+  }, [source, student, revision])
 
   const cases = Array.isArray(catalog) ? catalog : []
   const byCase = new Map((activity === 'error' ? [] : activity).map((item) => [item.caseId, item]))
@@ -107,31 +116,53 @@ function Catalog({ source, query, setQuery, student }: {
       ? 'draft' : submission?.status === 'ready' ? 'ready' : submission ? 'submitted' : 'new'
     return { item, draft, state, submission }
   })
-  const recent = entries.filter(({ state }) => state === 'draft')
+  const recent = entries.filter(({ item, state }) => state === 'draft' && item.acceptingSubmissions !== false)
     .sort((left, right) => (right.draft?.updatedAt ?? '').localeCompare(left.draft?.updatedAt ?? ''))[0]
   const complete = entries.filter(({ item }) => byCase.get(item.id)?.completed).length
   const key = query.trim().toLocaleLowerCase('ru')
   const roles = [...new Set(cases.map((item) => item.role))]
-  const companies = [...new Set(cases.map((item) => item.companyName))]
+  const sourceOf = (item: CatalogCase) => item.sourceKind ?? 'training'
+  const available = (item: CatalogCase) => item.acceptingSubmissions !== false
   const shown = entries.filter(({ item, state }) => (role === 'all' || item.role === role) &&
-    (!company || item.companyName === company) && (filter === 'all' || filter === state) &&
-    [item.title, item.companyName, item.role, item.brief].some((value) => value.toLocaleLowerCase('ru').includes(key)))
+    (origin === 'all' || origin === sourceOf(item)) && (filter === 'all' || filter === state) &&
+    (availability === 'all' || available(item) === (availability === 'open')) &&
+    [item.title, item.companyName, item.role, item.brief, item.expectedResult ?? ''].some((value) => value.toLocaleLowerCase('ru').includes(key)))
+    .sort(({ item: left }, { item: right }) => {
+      const newest = (right.publishedAt ?? '').localeCompare(left.publishedAt ?? '')
+      const order = sort === 'popular' ? (right.submittedCount ?? 0) - (left.submittedCount ?? 0)
+        : sort === 'short' ? left.durationMinutes - right.durationMinutes : newest
+      return order || newest || left.title.localeCompare(right.title, 'ru') || left.id.localeCompare(right.id)
+    })
+  const sections = [
+    { kind: 'company', title: 'Кейсы от компаний Кыргызстана' },
+    { kind: 'training', title: 'Учебные кейсы для практики' },
+  ].map((group) => ({ ...group, entries: shown.filter(({ item }) => sourceOf(item) === group.kind) }))
 
   const layoutKey = (mobile ? 'mobile' : view) + ':' + shown.map(({ item }) => item.id).join(',')
   useCatalogMotion(results, layoutKey, Array.isArray(catalog))
 
   if (catalog === null) return <Loading label="Загружаем каталог" />
-  if (catalog === 'error') return <p role="alert">Не удалось загрузить каталог. Обновите страницу.</p>
+  if (catalog === 'error') return <div role="alert"><p>Не удалось загрузить каталог.</p>
+    <Button variant="outline" onClick={() => { setCatalog(null); setRevision((value) => value + 1) }}>Повторить</Button></div>
 
-  function reset() { setRole('all'); setCompany(''); setFilter('all'); setQuery('') }
+  function reset() { setRole('all'); setOrigin('all'); setAvailability('all'); setFilter('all'); setSort('new'); setQuery('') }
 
   const filters = <div className="catalog-filters" role="group" aria-label="Фильтры каталога">
     <SlidersHorizontal className="filters-mark" size={18} aria-hidden="true" />
     <CatalogSelect label="Все роли" value={role} options={[{ value: 'all', label: 'Все роли' }, ...roles.map((value) => ({ value, label: value }))]} onChange={setRole} />
-    <CatalogSelect label="Все источники" value={company ? 'source:' + company : 'all'} options={[{ value: 'all', label: 'Все источники' }, ...companies.map((label) => ({ value: 'source:' + label, label }))]} onChange={(value) => setCompany(value === 'all' ? '' : value.slice('source:'.length))} />
-    {(student || !source) && <CatalogSelect label="Все статусы" value={filter}
+    <CatalogSelect label="Источник кейса" value={origin} options={[
+      { value: 'all', label: 'Все источники' }, { value: 'company', label: 'Реальная компания' }, { value: 'training', label: 'Учебный кейс' },
+    ]} onChange={setOrigin} />
+    <CatalogSelect label="Статус приёма" value={availability} options={[
+      { value: 'all', label: 'Все статусы' }, { value: 'open', label: 'Открыт для решений' }, { value: 'closed', label: 'Приём закрыт' },
+    ]} onChange={setAvailability} />
+    {(student || !source) && <CatalogSelect label="Мой прогресс" value={filter}
       options={(Object.keys(practiceStates) as CatalogState[]).map((value) => ({ value, label: practiceStates[value] }))} onChange={setFilter} />}
-    {(role !== 'all' || company || filter !== 'all' || query) && <Button type="button" variant="ghost" onClick={reset}>Сбросить</Button>}
+    <CatalogSelect label="Сортировка" value={sort} options={[
+      { value: 'new', label: 'Сначала новые' }, { value: 'popular', label: 'Популярные' }, { value: 'short', label: 'Короче по времени' },
+    ]} onChange={setSort} />
+    {(role !== 'all' || origin !== 'all' || availability !== 'all' || filter !== 'all' || query || sort !== 'new')
+      && <Button type="button" variant="ghost" onClick={reset}>Сбросить фильтры</Button>}
   </div>
 
   return <div className="catalog-page">
@@ -184,26 +215,48 @@ function Catalog({ source, query, setQuery, student }: {
           </Sheet>
         </div>
       </div>
-      {shown.length ? <div className="case-grid" ref={results} data-view={mobile ? undefined : view}>{shown.map(({ item, state, submission }) => {
-        const { Icon, cover } = rolePresentation(item.role)
-        const artwork = item.slug === 'mobile-funnel' ? 'funnel' : item.slug === 'delivery-price' ? 'delivery' : cover
-        const action = state === 'draft' ? 'Продолжить' : submission ? 'Открыть разбор' : 'Начать'
-        return <Card key={item.id} className="case-card">
-          {!mobile && <div className="case-cover" data-cover={artwork} aria-hidden="true" />}
-          <div className="case-card-content">
-            <div className="case-caption"><span className="case-icon"><Icon size={22} aria-hidden="true" /></span><span className="case-duration"><Clock3 size={15} aria-hidden="true" />{item.durationMinutes} мин</span></div>
-            <p className="case-role">{item.role}</p>
-            <h3>{item.title}</h3>
-            <p>{item.expectedResult ?? item.brief}</p>
-            {!source && submission?.id === demoSubmission.id && <p className="demo-note">Пример разбора</p>}
-            <div className="case-footer">
-              <span>{item.companyName}</span>
-              <Button asChild className="case-action" data-glass-tone={state === 'draft' ? 'soft' : undefined}><a href={caseLink(item.slug, state === 'draft' ? undefined : submission?.id)}
-                aria-label={action + ': ' + item.title}>{action} <ArrowRight /></a></Button>
-            </div>
-          </div>
-        </Card>
-      })}</div> : <Card className="panel empty">
+      {shown.length ? <div className="portfolio-stack" ref={results}>{sections.filter((group) => group.entries.length > 0).map((group) =>
+        <section key={group.kind} className="portfolio-stack" aria-labelledby={'source-' + group.kind}>
+          <h3 id={'source-' + group.kind}>{group.title}</h3>
+          <div className="case-grid" data-view={mobile ? undefined : view}>{group.entries.map(({ item, state, submission }) => {
+            const cover = rolePresentation(item.role)
+            const artwork = item.slug === 'mobile-funnel' ? 'funnel' : item.slug === 'delivery-price' ? 'delivery' : cover
+            const open = available(item)
+            const previous = open && state === 'draft' ? undefined : submission?.id
+            const action = open && state === 'draft' ? 'Продолжить'
+              : submission?.status === 'ready' ? 'Открыть разбор' : submission ? 'Открыть решение' : 'Начать'
+            return <Card key={item.id} className="case-card">
+              {!mobile && <div className="case-cover" data-cover={artwork} aria-hidden="true" />}
+              <div className="case-card-content">
+                <div className="case-caption">
+                  <span className="source-mark">
+                    {group.kind === 'training' ? <span className="case-icon" data-training="true"><GraduationCap size={22} aria-hidden="true" /></span>
+                      : <ProfileImage name={item.companyName} image={item.companyLogo} />}
+                    <span><strong>{group.kind === 'training' ? 'Учебный кейс' : 'Реальная компания'}</strong>
+                      {group.kind === 'company' && <span>{item.companyName}</span>}</span>
+                  </span>
+                  <span className="case-duration"><Clock3 size={15} aria-hidden="true" />{item.durationMinutes} мин</span>
+                </div>
+                <p className="case-role">{item.role}</p>
+                <h4>{item.title}</h4>
+                <p>{item.context ?? item.brief}</p>
+                <p><strong>Нужно сделать:</strong>{' '}{item.expectedResult ?? item.brief}</p>
+                {!source && submission?.id === demoSubmission.id && <p className="demo-note">Пример разбора</p>}
+                <div className="case-status-row"><span className="status-badge" data-closed={!open}>{open ? 'Открыт для решений' : 'Приём закрыт'}</span>
+                  {!!item.submittedCount && <span>Решений отправлено: {item.submittedCount}</span>}
+                </div>
+                <div className="case-footer">
+                  {!open && !previous ? <>
+                    <Button type="button" className="case-action" disabled aria-describedby={'closed-' + item.id}>Начать</Button>
+                    <span id={'closed-' + item.id}>Компания закрыла приём решений.</span>
+                  </> : <Button asChild className="case-action" data-glass-tone={state === 'draft' ? 'soft' : undefined}>
+                    <a href={caseLink(item.slug, previous)} aria-label={action + ': ' + item.title}>{action} <ArrowRight /></a>
+                  </Button>}
+                </div>
+              </div>
+            </Card>
+          })}</div>
+        </section>)}</div> : <Card className="panel empty">
         <p>{catalog.length ? 'По этому запросу кейсов нет.' : 'Опубликованных кейсов пока нет.'}</p>
         {catalog.length > 0 && <Button variant="outline" onClick={reset}>Сбросить фильтры</Button>}
       </Card>}
@@ -239,12 +292,64 @@ function Editor({ slug, initialTab, submissionId, source, draftAccess }: {
     return () => { active = false }
   }, [slug, submissionId, source])
 
+  useEffect(() => {
+    if (source && draftAccess === 'student' && result && 'workspace' in result && result.workspace && !submissionId) {
+      void source.recordCaseView(result.workspace.jobCase.id).catch(() => {})
+    }
+  }, [draftAccess, result, source, submissionId])
+
   return <>
     <a className="back-link" href={catalogLink}><ArrowLeft size={18} aria-hidden="true" /> Все кейсы</a>
     {!result ? <Loading label="Загружаем кейс" detail />
       : 'error' in result ? <p role="alert">Не удалось загрузить кейс. Обновите страницу или вернитесь в каталог.</p>
         : result.workspace ? <EditorContents workspace={result.workspace} initialTab={initialTab} source={source} draftAccess={draftAccess} />
           : <div className="intro editor-intro"><h1>Кейс не найден</h1><p>Проверьте ссылку или выберите опубликованный кейс в каталоге.</p></div>}
+  </>
+}
+
+function CaseMaterials({ jobCase }: { jobCase: Case }) {
+  return <Card className="panel brief-panel">
+    <h2>Задание</h2>
+    <h3>Контекст и цель</h3><p className="case-copy">{jobCase.brief}</p>
+    <h3>Ожидаемый результат</h3><p className="case-copy">{jobCase.expectedResult ?? jobCase.answerFormat.instructions}</p>
+    <h3>Материалы и ограничения</h3>
+    <Accordion type="multiple" defaultValue={jobCase.materials.slice(0, 1).map(({ id }) => id)}>
+      {jobCase.materials.map((material) => <AccordionItem key={material.id} value={material.id}>
+        <AccordionTrigger>{material.title}</AccordionTrigger>
+        <AccordionContent>
+          {material.format === 'code' ? <pre className="case-code"><code>{material.content}</code></pre>
+            : <p className="case-copy">{material.id === 'funnel' && jobCase.slug === 'mobile-checkout-funnel'
+              ? material.content.split('\n\n')[0] : material.content}</p>}
+          {material.id === 'funnel' && jobCase.slug === 'mobile-checkout-funnel' &&
+            <Suspense fallback={<Skeleton className="funnel-placeholder" />}><CaseFunnel /></Suspense>}
+        </AccordionContent>
+      </AccordionItem>)}
+    </Accordion>
+  </Card>
+}
+
+function StudentCasePreview({ jobCase }: { jobCase: Case }) {
+  const mobile = useSyncExternalStore(subscribeToLayout, isMobileLayout)
+  const [tab, setTab] = useState('materials')
+  const materials = <CaseMaterials jobCase={jobCase} />
+  const answer = <Card className="panel answer-panel">
+    <h2>Ваш ответ</h2>
+    <p className="case-copy">{jobCase.answerFormat.instructions}</p>
+    <fieldset className="preview-fields" disabled>
+      <AnswerFields jobCase={jobCase} snapshot={initialSnapshot(jobCase, null)} disabled onChange={() => {}} />
+    </fieldset>
+  </Card>
+  return <>
+    <div className="preview-banner" role="status">Режим предпросмотра — вы видите кейс так, как его видит студент. Отправка решения недоступна.</div>
+    <div className="intro editor-intro"><p>{jobCase.role}</p><h1>{jobCase.title}</h1>
+      <p>{jobCase.companyName}{jobCase.durationMinutes > 0 && ' · ' + jobCase.durationMinutes + ' мин'}</p></div>
+    {mobile ? <Tabs value={tab} onValueChange={setTab} className="editor-tabs">
+      <TabsList aria-label="Предпросмотр кейса" className="workspace-tabs">
+        <TabsTrigger value="materials">Задание</TabsTrigger><TabsTrigger value="answer">Решение</TabsTrigger>
+      </TabsList>
+      <TabsContent value="materials">{materials}</TabsContent>
+      <TabsContent value="answer">{answer}</TabsContent>
+    </Tabs> : <div className="editor-grid">{materials}{answer}</div>}
   </>
 }
 
@@ -261,6 +366,7 @@ function EditorContents({ workspace, initialTab, source, draftAccess }: {
   const [comparison, setComparison] = useState<Submission | null>(null)
   const mobile = useSyncExternalStore(subscribeToLayout, isMobileLayout)
   const canEdit = draftAccess === 'student' || draftAccess === 'demo'
+  const closed = jobCase.acceptingSubmissions === false
   const editor = useCaseAnswer(jobCase, draft, workspace.submission, canEdit, source)
   const { snapshot, submission, pending, sending, status, submitError } = editor
   const previewSnapshot = pending ?? snapshot
@@ -279,7 +385,7 @@ function EditorContents({ workspace, initialTab, source, draftAccess }: {
   }, [jobCase.id, previousId, source])
 
   async function send() {
-    if (await editor.submit()) {
+    if ((!closed || pending) && await editor.submit()) {
       setPreview(false)
       setTab('review')
       toast.success(source ? 'Решение отправлено' : 'Решение сохранено в браузере')
@@ -297,24 +403,7 @@ function EditorContents({ workspace, initialTab, source, draftAccess }: {
     setTab('answer')
   }
 
-  const materials = <Card className="panel brief-panel">
-    <h2>Задание</h2>
-    <h3>Контекст и цель</h3><p className="case-copy">{jobCase.brief}</p>
-    <h3>Ожидаемый результат</h3><p className="case-copy">{jobCase.expectedResult ?? jobCase.answerFormat.instructions}</p>
-    <h3>Материалы и ограничения</h3>
-    <Accordion type="multiple" defaultValue={jobCase.materials.slice(0, 1).map(({ id }) => id)}>
-      {jobCase.materials.map((material) => <AccordionItem key={material.id} value={material.id}>
-        <AccordionTrigger>{material.title}</AccordionTrigger>
-        <AccordionContent>
-          {material.format === 'code' ? <pre className="case-code"><code>{material.content}</code></pre>
-            : <p className="case-copy">{material.id === 'funnel' && jobCase.slug === 'mobile-checkout-funnel'
-              ? material.content.split('\n\n')[0] : material.content}</p>}
-          {material.id === 'funnel' && jobCase.slug === 'mobile-checkout-funnel' &&
-            <Suspense fallback={<Skeleton className="funnel-placeholder" />}><CaseFunnel /></Suspense>}
-        </AccordionContent>
-      </AccordionItem>)}
-    </Accordion>
-  </Card>
+  const materials = <CaseMaterials jobCase={jobCase} />
 
   return <>
     <div className="intro editor-intro">
@@ -332,22 +421,22 @@ function EditorContents({ workspace, initialTab, source, draftAccess }: {
         {mobile && <TabsContent value="materials">{materials}</TabsContent>}
         <TabsContent value="answer">
           <Card className="panel answer-panel">
-            <form className="answer-form" noValidate onSubmit={(event) => { event.preventDefault(); setPreview(true) }}>
+            <form className="answer-form" noValidate onSubmit={(event) => { event.preventDefault(); if (canEdit && (!closed || pending)) setPreview(true) }}>
               <h2>Ваш ответ</h2>
               {snapshot.previousSubmissionId && <p className="muted">Доработка предыдущей попытки</p>}
               <p id="answer-help" className="case-copy">{jobCase.answerFormat.instructions}</p>
-              <AnswerFields jobCase={jobCase} snapshot={previewSnapshot} disabled={!canEdit || Boolean(pending) || sending} onChange={editor.changeAnswer} />
-              <p className="save-status" role="status">{canEdit ? saveMessages[status] : draftMessages[draftAccess]}</p>
-              {status === 'conflict' && canEdit && <div className="answer-actions">
+              <AnswerFields jobCase={jobCase} snapshot={previewSnapshot} disabled={!canEdit || closed || Boolean(pending) || sending} onChange={editor.changeAnswer} />
+              <p className="save-status" role="status">{closed ? 'Приём решений закрыт. Сохранённые работы доступны во вкладке «Разбор».' : canEdit ? saveMessages[status] : draftMessages[draftAccess]}</p>
+              {status === 'conflict' && canEdit && !closed && <div className="answer-actions">
                 <Button type="button" variant="outline" disabled={Boolean(pending)} onClick={editor.restore}>Восстановить серверную версию</Button>
                 <Button type="button" variant="outline" onClick={editor.retryConflict}>Повторить сохранение</Button>
               </div>}
-              {status === 'error' && canEdit && <Button type="button" variant="outline" onClick={editor.save}>Повторить сохранение</Button>}
+              {status === 'error' && canEdit && !closed && <Button type="button" variant="outline" onClick={editor.save}>Повторить сохранение</Button>}
               {submitError && <p role="alert">{submitError}</p>}
               {submission && <p className="submission-receipt">Последняя отправка · <time dateTime={submission.submittedAt}>{date.format(new Date(submission.submittedAt))}</time></p>}
               <div className="answer-actions">
                 <Dialog open={preview} onOpenChange={(open) => { if (!sending) setPreview(open) }}>
-                  <DialogTrigger asChild><Button type="button" disabled={!canEdit || sending || (!pending && sameSnapshot(snapshot, submission))}>
+                  <DialogTrigger asChild><Button type="button" disabled={!canEdit || sending || (closed && !pending) || (!pending && sameSnapshot(snapshot, submission))}>
                     {pending ? 'Повторить отправку' : 'Предпросмотр и отправка'}
                   </Button></DialogTrigger>
                   <DialogContent className="preview-dialog" showCloseButton={false}>
@@ -388,9 +477,9 @@ function EditorContents({ workspace, initialTab, source, draftAccess }: {
                 : <><details className="material"><summary>Отправленное решение</summary><AnswerView snapshot={submission} /></details>
                   {previous && <AttemptComparison earlier={previous} current={submission} />}</>}
               {previous && <a href={caseLink(jobCase.slug, previous.id)}>Открыть предыдущую попытку</a>}
-              {submission.status === 'ready' && source && canEdit &&
-                <ReadyWorkSharing key={submission.id} submissionId={submission.id} source={source} />}
-              {canEdit && !pending && !sending && status !== 'conflict' &&
+              {(submission.status === 'ready' || (!jobCase.aiReviewEnabled && submission.status === 'pending')) && source && canEdit &&
+                <WorkSharing key={submission.id} submissionId={submission.id} source={source} />}
+              {canEdit && !closed && !pending && !sending && status !== 'conflict' &&
                 <div className="answer-actions"><Button type="button" variant="outline" onClick={() => {
                   const hasNewDraft = status !== 'idle' && !sameSnapshot(snapshot, submission)
                   if (hasNewDraft) setReplaceDraft(true)
@@ -418,6 +507,20 @@ function getRoute() {
   try { return decodeURI(window.location.hash) }
   catch { return window.location.hash }
 }
+function PublicResume({ source, token }: { source?: JobLabSource; token?: string }) {
+  const load = useCallback(() => source && token && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(token)
+    ? source.getPublicResume(token) : Promise.resolve(null), [source, token])
+  const { data, error, reload } = useWorkspaceLoad(load)
+  return <main className="public-resume">
+    <header className="public-resume-toolbar"><Brand href={catalogLink} /><ThemeToggle /></header>
+    {error ? <Card className="panel"><p role="alert">Не удалось загрузить резюме.</p>
+      <Button variant="outline" onClick={reload}>Повторить</Button></Card>
+      : data === undefined ? <Loading label="Загружаем резюме" /> : data
+        ? <Card className="panel"><ResumeCard resume={data} heading="h1" /></Card>
+        : <Card className="panel"><h1>Резюме недоступно</h1><p>Проверьте ссылку или попросите студента открыть доступ.</p></Card>}
+  </main>
+}
+
 export function App({ source, draftAccess = 'demo', accountControl }: {
   source?: JobLabSource
   draftAccess?: DraftAccess
@@ -425,6 +528,10 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
 }) {
   const [route, setRoute] = useState(getRoute)
   const [query, setQuery] = useState('')
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return localStorage.getItem(sidebarPreferenceKey) === 'true' }
+    catch { return false }
+  })
   const content = useRef<HTMLElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
   const focusSearch = useRef(false)
@@ -432,9 +539,16 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
   const slug = section === catalogLink ? page : undefined
   const isProfile = section === profileLink
   const isCompanyWorks = section === companyWorksLink
+  const isPublicResume = section === publicResumeLink
+  const isCompany = draftAccess === 'company'
+  const isLoadingRole = draftAccess === 'loading'
   const canViewProfile = draftAccess === 'student' || draftAccess === 'demo'
-  const canViewCompanyWorks = source && draftAccess === 'company'
-  const isCatalog = !slug && !isProfile && !isCompanyWorks
+  const isCatalog = !isCompany && !slug && !isProfile && !isCompanyWorks && !isLoadingRole
+  const companyId = isCompanyWorks ? detail : undefined
+
+  useEffect(() => {
+    if (isCompany && !isCompanyWorks && !isPublicResume) window.location.replace(companyLink())
+  }, [isCompany, isCompanyWorks, isPublicResume])
 
   useEffect(() => {
     if (isCatalog && focusSearch.current) {
@@ -452,6 +566,13 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
     }
   }
 
+  function toggleSidebar() {
+    const next = !sidebarCollapsed
+    setSidebarCollapsed(next)
+    try { localStorage.setItem(sidebarPreferenceKey, String(next)) }
+    catch { /* The sidebar still changes for the current page. */ }
+  }
+
   useEffect(() => {
     function navigate() {
       setRoute(getRoute())
@@ -462,41 +583,78 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
 
-  return <TooltipProvider><Toaster /><div className="app-shell">
+  if (isPublicResume) return <PublicResume key={route} source={source} token={page} />
+
+  const companyNav = [
+    { path: 'обзор', label: 'Кабинет компании', mobile: 'Кабинет', Icon: LayoutDashboard },
+    { path: 'кейсы', label: 'Кейсы', mobile: 'Кейсы', Icon: FolderOpen },
+    { path: 'кандидаты', label: 'Пул кандидатов', mobile: 'Кандидаты', Icon: UsersRound },
+    { path: 'приглашения', label: 'Приглашения', mobile: 'Приглашения', Icon: Mail },
+  ]
+  const studentNav = [
+    { path: catalogLink, label: 'Кейсы', active: isCatalog || Boolean(slug), Icon: FolderOpen },
+    ...(canViewProfile ? [
+      { path: profileLink, label: 'Профиль', active: isProfile && page !== 'приглашения', Icon: UserRound },
+      { path: studentInvitationsLink, label: 'Приглашения', active: route === studentInvitationsLink, Icon: Mail },
+    ] : []),
+  ]
+  const sidebarToggleLabel = sidebarCollapsed ? 'Развернуть сайдбар' : 'Свернуть сайдбар'
+
+  function links(mobile: boolean) {
+    if (isLoadingRole) return null
+    const activeCompanyPage = isCompanyWorks && page !== 'предложения' ? page || 'обзор' : 'обзор'
+    const items = isCompany ? companyNav.map((item) => ({
+      ...item,
+      path: companyLink(item.path, companyId),
+      active: item.path === activeCompanyPage,
+    })) : studentNav.map((item) => ({ ...item, mobile: item.label }))
+
+    return items.map(({ path, label, mobile: short, active, Icon }) => {
+      const link = <a key={path} href={path} aria-label={mobile ? undefined : label} aria-current={active ? 'page' : undefined}>
+        <Icon size={mobile ? 20 : 18} aria-hidden="true" /><span>{mobile ? short : label}</span>
+      </a>
+      if (mobile) return link
+      return <Tooltip key={path} delayDuration={180}>
+        <TooltipTrigger asChild>{link}</TooltipTrigger>
+        {sidebarCollapsed && <TooltipContent side="right" sideOffset={10}>{label}</TooltipContent>}
+      </Tooltip>
+    })
+  }
+
+  return <TooltipProvider><Toaster /><div className="app-shell" data-sidebar-collapsed={sidebarCollapsed}>
     <a className="skip" href="#main-content" onClick={(event) => { event.preventDefault(); content.current?.focus() }}>К содержанию</a>
     <aside className="sidebar">
-      <a href={catalogLink} className="brand"><span><BriefcaseBusiness size={21} aria-hidden="true" /></span>JobLab</a>
-      <nav aria-label="Основная навигация">
-        <a href={catalogLink} aria-current={!isProfile && !isCompanyWorks ? 'page' : undefined}><Grid2X2 size={18} aria-hidden="true" /> Кейсы</a>
-        {canViewProfile && <a href={profileLink} aria-current={isProfile ? 'page' : undefined}><UserRound size={18} aria-hidden="true" /> Профиль</a>}
-        {canViewCompanyWorks && <a href={companyWorksLink} aria-current={isCompanyWorks ? 'page' : undefined}><FileText size={18} aria-hidden="true" /> Кабинет компании</a>}
-      </nav>
+      <Brand href={isCompany ? companyLink('обзор', companyId) : catalogLink} />
+      <button type="button" className="brand sidebar-brand" aria-label={sidebarToggleLabel} title={sidebarToggleLabel}
+        aria-controls="sidebar-navigation" aria-expanded={!sidebarCollapsed} onClick={toggleSidebar}>
+        <BrandImage alt="" />
+        {sidebarCollapsed ? <PanelLeftOpen size={21} aria-hidden="true" /> : <PanelLeftClose size={21} aria-hidden="true" />}
+      </button>
+      <nav id="sidebar-navigation" aria-label="Основная навигация">{links(false)}</nav>
     </aside>
     <div className="app-body">
       <header className="topbar">
-        <span className="topbar-label">{isCatalog ? 'Практика' : isCompanyWorks ? 'Работодателю' : 'Рабочее пространство'}</span>
+        <span className="topbar-label">{isCatalog ? 'Практика' : isCompany ? 'Работодателю' : 'Рабочее пространство'}</span>
         {isCatalog && <label className="search"><Search size={19} aria-hidden="true" /><span className="sr-only">Поиск по кейсам</span><input ref={searchInput} type="search" placeholder="Поиск по кейсам" value={query} onChange={(event) => setQuery(event.target.value)} /></label>}
-        <div className="topbar-account">{accountControl ?? <span className="student"><span className="student-badge" aria-hidden="true">С</span><span>Студент</span></span>}</div>
+        <div className="topbar-account"><ThemeToggle />{accountControl ?? <span className="student"><span className="student-badge" aria-hidden="true">С</span><span>Студент</span></span>}</div>
       </header>
       <main id="main-content" className="main-content" ref={content} tabIndex={-1}>
-        {isProfile || isCompanyWorks ? (
-          draftAccess === 'loading' ? <Loading label="Загружаем профиль" />
-            : isProfile && canViewProfile ? (
-              (page === 'разбор' || page === 'решение') && detail
-                ? <PortfolioReview key={detail + page} submissionId={detail} source={source} solutionOnly={page === 'решение'} />
-                : <StudentPortfolio source={source} />
-            ) : isCompanyWorks && canViewCompanyWorks ? <CompanyPortfolio source={source} />
-              : <p>{draftAccess === 'guest' ? 'Войдите в пилотный аккаунт, чтобы открыть раздел.'
+        {isLoadingRole ? <Loading label="Загружаем профиль" />
+          : isCompany && source ? <CompanyPortfolio key={route} route={isCompanyWorks ? route.split('/').slice(1) : []} source={source}
+            renderPreview={(jobCase) => <StudentCasePreview key={jobCase.id} jobCase={jobCase} />} />
+            : isProfile && canViewProfile ? ((page === 'разбор' || page === 'решение') && detail
+              ? <PortfolioReview key={detail + page} submissionId={detail} source={source} solutionOnly={page === 'решение'} />
+              : <StudentPortfolio key={page === 'приглашения' ? 'invitations' : 'profile'} source={source} invitationsOnly={page === 'приглашения'} />)
+              : isProfile || isCompanyWorks ? <p>{draftAccess === 'guest'
+                ? 'Войдите в пилотный аккаунт, чтобы открыть раздел.'
                 : draftAccess === 'error' ? draftMessages.error : 'Раздел недоступен для вашего аккаунта.'}</p>
-        ) : slug ? <Editor key={route} slug={slug} initialTab={detail === 'review' ? 'review' : 'answer'} submissionId={detail === 'review' ? submissionId : undefined} source={source} draftAccess={draftAccess} />
-          : <Catalog key={draftAccess} student={draftAccess === 'student'} source={source} query={query} setQuery={setQuery} />}
+                : slug ? <Editor key={route} slug={slug} initialTab={detail === 'review' ? 'review' : 'answer'} submissionId={detail === 'review' ? submissionId : undefined} source={source} draftAccess={draftAccess} />
+                  : <Catalog key={draftAccess} student={draftAccess === 'student'} source={source} query={query} setQuery={setQuery} />}
       </main>
     </div>
     <nav className="mobile-nav" aria-label="Навигация на телефоне">
-      <a href={catalogLink} aria-current={isCatalog ? 'page' : undefined} data-section={slug ? 'catalog' : undefined}><Grid2X2 size={20} aria-hidden="true" /><span>Кейсы</span></a>
-      <button type="button" onClick={openSearch}><Search size={20} aria-hidden="true" /><span>Поиск</span></button>
-      {canViewProfile && <a href={profileLink} aria-current={isProfile ? 'page' : undefined}><UserRound size={20} aria-hidden="true" /><span>Профиль</span></a>}
-      {canViewCompanyWorks && <a href={companyWorksLink} aria-current={isCompanyWorks ? 'page' : undefined}><FileText size={20} aria-hidden="true" /><span>Компания</span></a>}
+      {links(true)}
+      {!isCompany && !isLoadingRole && <button type="button" onClick={openSearch}><Search size={20} aria-hidden="true" /><span>Поиск</span></button>}
     </nav>
   </div></TooltipProvider>
 }

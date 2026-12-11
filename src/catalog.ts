@@ -78,9 +78,10 @@ const catalog: Case[] = [
 ]
 
 export const cases = catalog.map((item): Case => {
+  const withSource: Case = { ...item, sourceKind: 'training', acceptingSubmissions: true, expectedResult: item.answerFormat.instructions }
   const format = demoFormat[item.slug as keyof typeof demoFormat]
-  if (format) return { ...item, expectedResult: format[1], answerFormat: { ...item.answerFormat, kind: format[0] } }
+  if (format) return { ...withSource, expectedResult: format[1], answerFormat: { ...item.answerFormat, kind: format[0] } }
   const expectedResult = item.slug === 'repeat-orders' ? 'Сравнение долей повторных заказов и гипотеза для проверки'
     : item.slug === 'mobile-funnel' ? 'Расчёт конверсии, изменение для проверки и метрика успеха' : undefined
-  return { ...item, expectedResult }
+  return { ...withSource, expectedResult: expectedResult ?? withSource.expectedResult }
 })

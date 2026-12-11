@@ -27,6 +27,8 @@ insert into public.cases (id, company_id, slug, title, role, duration_minutes, b
   ('7d020000-0000-4000-8000-000000000002', '7d010000-0000-4000-8000-000000000002',
    'portfolio-case-b', 'Кейс Б', 'Аналитик', 20, 'Brief', 'Instructions');
 
+update public.cases set ai_review_enabled = true where id = '7d020000-0000-4000-8000-000000000002';
+
 insert into public.submissions (id, user_id, case_id, answer, status, review)
 select id::uuid, '7d000000-0000-4000-8000-000000000001', case_id::uuid, answer, status,
   case when status = 'ready' then
@@ -61,7 +63,7 @@ select throws_ok(
   '42501', null, 'the recipient must be the case owner');
 select throws_ok(
   $$select public.set_portfolio_sharing(auth.uid(), '7d040000-0000-4000-8000-000000000004', '7d010000-0000-4000-8000-000000000002', true)$$,
-  '42501', null, 'a pending submission cannot be shared');
+  '42501', null, 'an AI submission waiting for review cannot be shared');
 select throws_ok($$select * from private.portfolio_items$$, '42501', null, 'client roles cannot read consent records directly');
 
 set local request.jwt.claim.sub = '7d000000-0000-4000-8000-000000000003';

@@ -10,3 +10,18 @@ export function caseLink(slug: string, reviewId?: string) {
 export const reviewLink = (id: string) => profileLink + '/разбор/' + encodeURIComponent(id)
 
 export const solutionLink = (id: string) => profileLink + '/решение/' + encodeURIComponent(id)
+
+export const studentInvitationsLink = profileLink + '/приглашения'
+export const publicResumeLink = '#резюме'
+
+export function companyLink(section = '', companyId?: string) {
+  return companyWorksLink + (section ? '/' + section : '') + (companyId ? '/' + companyId : '')
+}
+
+export function companyCaseLink(companyId: string, caseId: string, action?: string) {
+  return companyLink('кейсы', companyId) + '/' + caseId + (action ? '/' + action : '')
+}
+
+export function candidateLink(companyId: string, studentId: string) {
+  return companyLink('кандидаты', companyId) + '/' + studentId
+}
