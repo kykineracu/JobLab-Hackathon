@@ -4,6 +4,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { Button } from './components/ui/button'
 import { Card } from './components/ui/card'
 import { CatalogSelect } from './components/ui/catalog-select'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from './components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './components/ui/tabs'
 import { Textarea } from './components/ui/textarea'
 import { AnswerView } from './components/cases/AnswerView'
@@ -594,16 +595,20 @@ function CandidatePool({ company, source }: { company: CompanyWorkspace; source:
 function CompanyInvitations({ companyId, source }: { companyId: string; source: JobLabSource }) {
   const load = useCallback(() => source.listCompanyInvitations(), [source])
   const { data, error, reload } = useWorkspaceLoad(load, true, source.peekCompanyInvitations)
-  const invitations = data?.filter((item) => item.companyId === companyId)
+  const [removed, setRemoved] = useState<string[]>([])
+  const invitations = data?.filter((item) => item.companyId === companyId && !removed.includes(item.id))
   return <div className="portfolio-stack"><div className="intro"><h1>Приглашения</h1></div>
     {error ? <LoadError retry={reload} /> : !invitations ? <PortfolioLoading /> : invitations.length ? invitations.map((invitation) => <CompanyInvitationCard key={invitation.id}
-      invitation={invitation} source={source} reload={reload} />)
+      invitation={invitation} source={source} reload={reload} onRemove={() => {
+        setRemoved((current) => [...current, invitation.id])
+        reload()
+      }} />)
       : <Card className="panel"><p>Приглашений пока нет. Пригласите студента из списка работ или пула кандидатов.</p></Card>}
   </div>
 }
 
-function CompanyInvitationCard({ invitation, source, reload }: {
-  invitation: CompanyInvitation; source: JobLabSource; reload: () => void
+function CompanyInvitationCard({ invitation, source, reload, onRemove }: {
+  invitation: CompanyInvitation; source: JobLabSource; reload: () => void; onRemove: () => void
 }) {
   const [result, setResult] = useState<Invitation['status']>()
   const status = invitation.status === 'sent' ? result ?? invitation.status : invitation.status
@@ -617,8 +622,42 @@ function CompanyInvitationCard({ invitation, source, reload }: {
       <time className="muted" dateTime={invitation.createdAt}>{workDate.format(new Date(invitation.createdAt))}</time>
       {status === 'sent' && <CancelInvitationButton cancel={() => source.cancelInvitation(invitation.companyId, invitation.id)}
         reload={reload} onResult={setResult} />}
+      {status === 'cancelled' && <RemoveCompanyInvitation
+        remove={() => source.removeCancelledInvitation(invitation.companyId, invitation.id)} onRemove={onRemove} />}
     </div>
   </Card>
+}
+
+function RemoveCompanyInvitation({ remove, onRemove }: { remove: () => Promise<void>; onRemove: () => void }) {
+  const [pending, setPending] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  async function confirmRemoval() {
+    setPending(true)
+    setFailed(false)
+    try {
+      await remove()
+      onRemove()
+    } catch {
+      setFailed(true)
+      setPending(false)
+    }
+  }
+
+  return <Dialog onOpenChange={(open) => { if (open) setFailed(false) }}>
+    <DialogTrigger asChild><Button type="button" variant="outline">Удалить</Button></DialogTrigger>
+    <DialogContent showCloseButton={false}>
+      <DialogTitle>Удалить отменённое приглашение?</DialogTitle>
+      <DialogDescription>Карточка исчезнет из списка компании. У студента сохранится уведомление об отмене.</DialogDescription>
+      {failed && <p role="alert">Не удалось удалить приглашение. Попробуйте ещё раз.</p>}
+      <div className="answer-actions">
+        <DialogClose asChild><Button type="button" variant="outline" disabled={pending}>Назад</Button></DialogClose>
+        <Button type="button" variant="destructive" disabled={pending} onClick={() => { void confirmRemoval() }}>
+          {pending ? 'Удаляем…' : 'Удалить'}
+        </Button>
+      </div>
+    </DialogContent>
+  </Dialog>
 }
 
 function CompanyOverview({ company, source, reload, picker, showProposals }: {

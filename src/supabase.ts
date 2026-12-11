@@ -75,6 +75,7 @@ type Database = {
       public_resume: { Args: { p_token: string }; Returns: ResumeCard | null }
       company_candidate: { Args: { p_expected_user_id: string; p_company_id: string; p_student_id: string }; Returns: CandidateDetails | null }
       cancel_company_invitation: { Args: { p_expected_user_id: string; p_company_id: string; p_invitation_id: string }; Returns: Invitation['status'] }
+      remove_cancelled_company_invitation: { Args: { p_expected_user_id: string; p_company_id: string; p_invitation_id: string }; Returns: boolean }
       company_candidates: { Args: { p_expected_user_id: string; p_company_id: string }; Returns: Candidate[] }
       set_candidate_favorite: { Args: { p_expected_user_id: string; p_company_id: string; p_student_id: string; p_favorite: boolean }; Returns: undefined }
       send_candidate_invitation: { Args: { p_expected_user_id: string; p_company_id: string; p_student_id: string; p_kind: Invitation['kind'] }; Returns: string }
@@ -396,6 +397,13 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
       const status = await accountRpc('cancel_company_invitation', { p_expected_user_id: currentUser(), p_company_id: companyId, p_invitation_id: invitationId })
       invalidateCompanyRecruiting(companyId)
       return status
+    },
+    async removeCancelledInvitation(companyId: string, invitationId: string) {
+      const removed = await accountRpc('remove_cancelled_company_invitation', {
+        p_expected_user_id: currentUser(), p_company_id: companyId, p_invitation_id: invitationId,
+      })
+      if (!removed) throw new Error('Cancelled invitation is unavailable')
+      companyInvitations.invalidate()
     },
     listCandidates(companyId: string) {
       let read = candidatesByCompany.get(companyId)

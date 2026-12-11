@@ -161,12 +161,26 @@ select ok(not ((public.company_candidate(auth.uid(),'7e010000-0000-4000-8000-000
   'activity titles reveal no private submission fields');
 select throws_ok($$select public.cancel_company_invitation(auth.uid(),'7e010000-0000-4000-8000-000000000002',
   current_setting('joblab.test.cancellable_invitation')::uuid)$$,'42501',null,'another company cannot cancel the invitation');
+select is(public.remove_cancelled_company_invitation(auth.uid(),'7e010000-0000-4000-8000-000000000002',
+  current_setting('joblab.test.cancellable_invitation')::uuid),false,'another company cannot remove the invitation');
+select throws_ok($$select public.remove_cancelled_company_invitation(auth.uid(),'7e010000-0000-4000-8000-000000000001',
+  current_setting('joblab.test.cancellable_invitation')::uuid)$$,'42501',null,'removal requires membership in the sending company');
 
 set local request.jwt.claim.sub = '7e000000-0000-4000-8000-000000000002';
+select is(public.remove_cancelled_company_invitation(auth.uid(),'7e010000-0000-4000-8000-000000000001',
+  current_setting('joblab.test.cancellable_invitation')::uuid),false,'a pending invitation cannot be removed');
 select is(public.cancel_company_invitation(auth.uid(),'7e010000-0000-4000-8000-000000000001',
   current_setting('joblab.test.cancellable_invitation')::uuid),'cancelled','the sender can cancel a pending invitation');
 select is(public.cancel_company_invitation(auth.uid(),'7e010000-0000-4000-8000-000000000001',
   current_setting('joblab.test.cancellable_invitation')::uuid),'cancelled','retrying cancellation is idempotent');
+select is(public.remove_cancelled_company_invitation(auth.uid(),'7e010000-0000-4000-8000-000000000001',
+  current_setting('joblab.test.cancellable_invitation')::uuid),true,'the sender can remove a cancelled invitation');
+select is(public.remove_cancelled_company_invitation(auth.uid(),'7e010000-0000-4000-8000-000000000001',
+  current_setting('joblab.test.cancellable_invitation')::uuid),true,'retrying removal is idempotent');
+select ok(not exists (
+  select 1 from jsonb_array_elements(public.company_invitations(auth.uid())) i
+  where i->>'id' = current_setting('joblab.test.cancellable_invitation')
+),'the removed invitation no longer appears in the company list');
 
 set local request.jwt.claim.sub = '7e000000-0000-4000-8000-000000000001';
 select is(public.student_invitations(auth.uid()) #>> '{0,status}','cancelled','the recipient sees the cancellation');
