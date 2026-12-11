@@ -27,6 +27,7 @@ import { cases as demoCases } from './catalog'
 import { demoProfile, demoSubmission } from './demo-data'
 import { useWorkspaceLoad } from './use-workspace-load'
 import { ProfileImage, ResumeCard } from './Resume'
+import { StudentDashboard } from './StudentDashboard'
 import { currentDraft, hasUnsubmittedDraft } from './student-progress'
 import { AttemptComparison, SubmissionReview, workDate as date } from './SubmissionReview'
 import type { JobLabSource } from './supabase'
@@ -40,7 +41,6 @@ const CompanyPortfolio = lazy(() => import('./Company').then(({ CompanyPortfolio
 const PortfolioReview = lazy(() => import('./Portfolio').then(({ PortfolioReview }) => ({ default: PortfolioReview })))
 const StudentPortfolio = lazy(() => import('./Portfolio').then(({ StudentPortfolio }) => ({ default: StudentPortfolio })))
 const WorkSharing = lazy(() => import('./Portfolio').then(({ WorkSharing }) => ({ default: WorkSharing })))
-const StudentDashboard = lazy(() => import('./StudentDashboard').then(({ StudentDashboard }) => ({ default: StudentDashboard })))
 
 function trainingCover(role: string) {
   if (/разработ|javascript/i.test(role)) return 'javascript'
