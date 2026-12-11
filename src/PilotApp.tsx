@@ -32,7 +32,7 @@ function Login({ client }: { client: JobLabSupabase }) {
     }
   }
 
-  return <Dialog onOpenChange={(open) => { if (open) setError('') }}>
+  return <Dialog defaultOpen={new URLSearchParams(window.location.search).get('login') === '1'} onOpenChange={(open) => { if (open) setError('') }}>
     <DialogTrigger asChild><Button variant="outline">Войти</Button></DialogTrigger>
     <DialogContent showCloseButton={false} className="login-dialog">
       <DialogTitle>Войти в JobLab</DialogTitle>
