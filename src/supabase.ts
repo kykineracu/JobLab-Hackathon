@@ -237,6 +237,26 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
     if (error) throw error
     return data
   })
+  const companyWorkspaces = createWorkspaceRead(async () => {
+    if (!userId) return []
+    return accountRpc('company_dashboard', { p_expected_user_id: userId })
+  })
+  const companyInvitations = createWorkspaceRead(async () => {
+    if (!userId) return []
+    return accountRpc('company_invitations', { p_expected_user_id: userId })
+  })
+  const candidatesByCompany = new Map<string, ReturnType<typeof candidateList>>()
+
+  function candidateList(companyId: string) {
+    return createWorkspaceRead(() => accountRpc('company_candidates', {
+      p_expected_user_id: currentUser(), p_company_id: companyId,
+    }))
+  }
+
+  function invalidateCompanyRecruiting(companyId: string) {
+    companyInvitations.invalidate()
+    candidatesByCompany.get(companyId)?.invalidate()
+  }
 
   return {
     userId,
@@ -296,12 +316,8 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
       if (error) throw error
       return data
     },
-    async listCompanyWorkspaces() {
-      if (!userId) return []
-      const { data, error } = await client.rpc('company_dashboard', { p_expected_user_id: userId })
-      if (error) throw error
-      return data
-    },
+    listCompanyWorkspaces: companyWorkspaces.read,
+    peekCompanyWorkspaces: companyWorkspaces.peek,
     async proposeCase(companyId, proposal) {
       if (!userId) throw new Error('A company session is required')
       const { data, error } = await client.rpc('propose_case', {
@@ -313,6 +329,7 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
         p_materials: proposal.materials,
       })
       if (error) throw error
+      companyWorkspaces.invalidate()
       return data
     },
     async sendWorkInvitation(work, kind) {
@@ -324,6 +341,7 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
         p_kind: kind,
       })
       if (error) throw error
+      invalidateCompanyRecruiting(work.companyId)
       return data
     },
     async setPortfolioSharing(work: Pick<StudentWork, 'submissionId' | 'companyId'>, shared: boolean, shareReview: boolean) {
@@ -353,11 +371,13 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
     async saveCompanyCase(companyId: string, caseId: string, fields: CompanyCaseSettings) {
       const saved = await accountRpc('save_company_case', { p_expected_user_id: currentUser(), p_company_id: companyId, p_case_id: caseId, p_fields: fields })
       cases.invalidate()
+      companyWorkspaces.invalidate()
       return saved
     },
     async saveCompanyProfile(companyId: string, fields: CompanyProfile) {
       const saved = await accountRpc('save_company_profile', { p_expected_user_id: currentUser(), p_company_id: companyId, p_fields: fields })
       cases.invalidate()
+      companyWorkspaces.invalidate()
       return saved
     },
     getStudentResume() {
@@ -372,17 +392,31 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
     getCandidate(companyId: string, studentId: string) {
       return accountRpc('company_candidate', { p_expected_user_id: currentUser(), p_company_id: companyId, p_student_id: studentId })
     },
-    cancelInvitation(companyId: string, invitationId: string) {
-      return accountRpc('cancel_company_invitation', { p_expected_user_id: currentUser(), p_company_id: companyId, p_invitation_id: invitationId })
+    async cancelInvitation(companyId: string, invitationId: string) {
+      const status = await accountRpc('cancel_company_invitation', { p_expected_user_id: currentUser(), p_company_id: companyId, p_invitation_id: invitationId })
+      invalidateCompanyRecruiting(companyId)
+      return status
     },
     listCandidates(companyId: string) {
-      return accountRpc('company_candidates', { p_expected_user_id: currentUser(), p_company_id: companyId })
+      let read = candidatesByCompany.get(companyId)
+      if (!read) {
+        read = candidateList(companyId)
+        candidatesByCompany.set(companyId, read)
+      }
+      return read.read()
     },
-    setCandidateFavorite(companyId: string, studentId: string, favorite: boolean) {
-      return accountRpc('set_candidate_favorite', { p_expected_user_id: currentUser(), p_company_id: companyId, p_student_id: studentId, p_favorite: favorite })
+    peekCandidates(companyId: string) {
+      return candidatesByCompany.get(companyId)?.peek()
     },
-    sendCandidateInvitation(companyId: string, studentId: string, kind: Invitation['kind']) {
-      return accountRpc('send_candidate_invitation', { p_expected_user_id: currentUser(), p_company_id: companyId, p_student_id: studentId, p_kind: kind })
+    async setCandidateFavorite(companyId: string, studentId: string, favorite: boolean) {
+      const saved = await accountRpc('set_candidate_favorite', { p_expected_user_id: currentUser(), p_company_id: companyId, p_student_id: studentId, p_favorite: favorite })
+      candidatesByCompany.get(companyId)?.invalidate()
+      return saved
+    },
+    async sendCandidateInvitation(companyId: string, studentId: string, kind: Invitation['kind']) {
+      const id = await accountRpc('send_candidate_invitation', { p_expected_user_id: currentUser(), p_company_id: companyId, p_student_id: studentId, p_kind: kind })
+      invalidateCompanyRecruiting(companyId)
+      return id
     },
     async getDraft(caseId) {
       if (!userId) return null
@@ -449,12 +483,8 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
       const [work] = await fetchStudentWorks(submissionId)
       return work?.portfolioItem ?? null
     },
-    async listCompanyInvitations() {
-      if (!userId) return []
-      const { data, error } = await client.rpc('company_invitations', { p_expected_user_id: userId })
-      if (error) throw error
-      return data
-    },
+    listCompanyInvitations: companyInvitations.read,
+    peekCompanyInvitations: companyInvitations.peek,
     async respondToInvitation(invitationId, status) {
       if (!userId) throw new Error('A student session is required')
       const { data, error } = await client.rpc('respond_work_invitation', {

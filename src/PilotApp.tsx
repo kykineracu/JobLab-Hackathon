@@ -6,7 +6,7 @@ import { Button } from './components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from './components/ui/dialog'
 import { loadDashboardData } from './dashboard-data'
 import { createJobLabSource, getSupabaseConnection, type JobLabSupabase } from './supabase'
-import { catalogLink, dashboardLink, getHashSection } from './urls'
+import { catalogLink, companyWorksLink, dashboardLink, getHashSection } from './urls'
 
 const connection = getSupabaseConnection()
 
@@ -91,9 +91,14 @@ function PilotWorkspace({ client, userId }: { client: JobLabSupabase; userId: st
   useEffect(() => {
     if (!userId) return
     let active = true
-    if (getHashSection(window.location.hash) === dashboardLink) void loadDashboardData(source).catch(() => {})
+    const section = getHashSection(window.location.hash)
+    if (section === dashboardLink) void loadDashboardData(source).catch(() => {})
+    if (section === companyWorksLink) void import('./Company').catch(() => {})
     void source.getProfileRole().then((role) => {
       if (!active) return
+      if (role === 'company' && getHashSection(window.location.hash) !== catalogLink) {
+        void source.listCompanyWorkspaces().catch(() => {})
+      }
       if (role === 'student' && window.location.hash && getHashSection(window.location.hash) === catalogLink
         && !window.location.hash.includes('/')) {
         void loadDashboardData(source).catch(() => {})

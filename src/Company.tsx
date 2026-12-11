@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, BookOpen, BriefcaseBusiness, ClipboardList, Clock3, FileText, FolderOpen, LayoutDashboard, Mail, MapPin, Star, UsersRound } from 'lucide-react'
 import type { FormEvent, ReactNode } from 'react'
 import { Button } from './components/ui/button'
@@ -564,7 +564,8 @@ function CandidatePool({ company, source }: { company: CompanyWorkspace; source:
   const [level, setLevel] = useState('')
   const [favorites, setFavorites] = useState(false)
   const load = useCallback(() => source.listCandidates(company.id), [company.id, source])
-  const { data, error, reload } = useWorkspaceLoad(load, true)
+  const initial = useCallback(() => source.peekCandidates(company.id), [company.id, source])
+  const { data, error, reload } = useWorkspaceLoad(load, true, initial)
   const displayed = data?.filter((candidate) => (!direction || direction === candidate.direction)
     && (!city || city === candidate.city) && (!level || Number(level) === candidate.level) && (!favorites || candidate.favorite))
   return <div className="portfolio-stack">
@@ -592,7 +593,7 @@ function CandidatePool({ company, source }: { company: CompanyWorkspace; source:
 
 function CompanyInvitations({ companyId, source }: { companyId: string; source: JobLabSource }) {
   const load = useCallback(() => source.listCompanyInvitations(), [source])
-  const { data, error, reload } = useWorkspaceLoad(load, true)
+  const { data, error, reload } = useWorkspaceLoad(load, true, source.peekCompanyInvitations)
   const invitations = data?.filter((item) => item.companyId === companyId)
   return <div className="portfolio-stack"><div className="intro"><h1>Приглашения</h1></div>
     {error ? <LoadError retry={reload} /> : !invitations ? <PortfolioLoading /> : invitations.length ? invitations.map((invitation) => <CompanyInvitationCard key={invitation.id}
@@ -696,11 +697,19 @@ export function CompanyPortfolio({ source, route, renderPreview }: {
 }) {
   const [section = 'обзор', companyId, caseId, action, detail] = route
   const load = useCallback(() => source.listCompanyWorkspaces(), [source])
-  const { data, error, reload } = useWorkspaceLoad(load, true)
+  const { data, error, reload } = useWorkspaceLoad(load, true, source.peekCompanyWorkspaces)
+  const company = companyId ? data?.find(({ id }) => id === companyId)
+    : data?.find(({ cases }) => cases.some((item) => item.openWorks > 0)) ?? data?.[0]
+  const activeCompanyId = company?.id
+
+  useEffect(() => {
+    if (!activeCompanyId || error) return
+    void source.listCandidates(activeCompanyId).catch(() => {})
+    void source.listCompanyInvitations().catch(() => {})
+  }, [activeCompanyId, error, source])
+
   if (error) return <LoadError retry={reload} />
   if (!data) return <PortfolioLoading />
-  const company = companyId ? data.find(({ id }) => id === companyId)
-    : data.find(({ cases }) => cases.some((item) => item.openWorks > 0)) ?? data[0]
   if (!company) return <Card className="panel"><p>У этого аккаунта нет доступа к выбранной компании.</p>
     <a href={companyLink()}>В кабинет</a></Card>
 
@@ -712,18 +721,18 @@ export function CompanyPortfolio({ source, route, renderPreview }: {
     })}
       onChange={(id) => { window.location.hash = companyLink(section, id) }} />
   </div>
-  if (section === 'кандидаты' && caseId) return <CandidateProfile companyId={company.id} studentId={caseId} source={source} />
-  if (section === 'предложения' && caseId) return <ProposalPreview companyId={company.id} proposalId={caseId} source={source} renderPreview={renderPreview} />
+  if (section === 'кандидаты' && caseId) return <CandidateProfile key={company.id + '/' + caseId} companyId={company.id} studentId={caseId} source={source} />
+  if (section === 'предложения' && caseId) return <ProposalPreview key={company.id + '/' + caseId} companyId={company.id} proposalId={caseId} source={source} renderPreview={renderPreview} />
   if (section === 'кейсы' && caseId) return currentCase
-    ? <OwnedCase company={company} item={currentCase} action={action} detail={detail} source={source} renderPreview={renderPreview} reload={reload} />
+    ? <OwnedCase key={route.join('/')} company={company} item={currentCase} action={action} detail={detail} source={source} renderPreview={renderPreview} reload={reload} />
     : <p>Кейс недоступен для этой компании.</p>
   if (!['приглашения', 'кандидаты', 'кейсы'].includes(section)) return <div className="company-dashboard company-workspace">
-    <CompanyOverview company={company} source={source} reload={reload} picker={companyPicker} showProposals={caseId === 'предложения'} />
+    <CompanyOverview key={company.id + '/' + (caseId ?? '')} company={company} source={source} reload={reload} picker={companyPicker} showProposals={caseId === 'предложения'} />
   </div>
 
   return <div className="company-dashboard portfolio-stack company-workspace">
     {companyPicker}
-    {section === 'приглашения' ? <CompanyInvitations companyId={company.id} source={source} />
+    {section === 'приглашения' ? <CompanyInvitations key={company.id} companyId={company.id} source={source} />
       : section === 'кандидаты' ? <CandidatePool key={company.id} company={company} source={source} />
         : <><div className="intro"><h1>Мои кейсы</h1></div>
           {company.cases.length ? company.cases.map((item) => <CaseCard key={item.id}

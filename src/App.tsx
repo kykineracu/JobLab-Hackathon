@@ -693,7 +693,7 @@ export function App({ source, draftAccess = 'demo', accountControl }: {
       <main id="main-content" className="main-content" ref={content} tabIndex={-1}>
         <Suspense fallback={<Loading label="Загружаем раздел" />}>
         {isLoadingRole ? <Loading label="Загружаем профиль" />
-          : isCompany && source && !isCompanyCatalog ? <CompanyPortfolio key={route} route={isCompanyWorks ? route.split('/').slice(1) : []} source={source}
+          : isCompany && source && !isCompanyCatalog ? <CompanyPortfolio route={isCompanyWorks ? route.split('/').slice(1) : []} source={source}
             renderPreview={(jobCase) => <StudentCasePreview key={jobCase.id} jobCase={jobCase} />} />
             : isDashboard && canViewProfile ? <StudentDashboard source={source} profile={studentProfile} />
             : isProfile && canViewProfile ? ((page === 'разбор' || page === 'решение') && detail
