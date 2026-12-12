@@ -37,6 +37,8 @@ type SubmissionRow = {
   review: Review | null
   rubric_version: number | null
 }
+type ReviewResponse = { status: 'processing' } | { status: 'ready'; review: Review; rubric_version: number | null }
+export class ReviewResponseError extends Error {}
 
 type ReadTable<Row, Relationships extends object[] = []> = {
   Row: Row
@@ -468,15 +470,20 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
     listCaseActivity: activity.read,
     async requestReview(submissionId) {
       if (!userId) throw new Error('A student session is required')
-      const { error } = await client.functions.invoke('review-submission', { body: { submission_id: submissionId } })
+      const { data, error } = await client.functions.invoke<ReviewResponse>('review-submission', {
+        body: { submission_id: submissionId }, timeout: 95_000,
+      })
       activity.invalidate()
       works.invalidate()
       if (error) throw error
+      if (data?.status === 'processing' || (data?.status === 'ready' && Array.isArray(data.review?.criteria) && data.review.criteria.length > 0)) return data
+      throw new ReviewResponseError('Review response is missing')
     },
-    async getSubmission(submissionId) {
+    async getSubmission(submissionId, signal?: AbortSignal) {
       if (!userId) return null
-      const { data, error } = await client.from('submissions')
-        .select(submissionColumns).eq('user_id', userId).eq('id', submissionId).maybeSingle()
+      const query = client.from('submissions')
+        .select(submissionColumns).eq('user_id', userId).eq('id', submissionId)
+      const { data, error } = await (signal ? query.abortSignal(signal) : query).maybeSingle()
       if (error) throw error
       return data ? mapSubmission(data) : null
     },
@@ -524,7 +531,7 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
     listCaseActivity(): Promise<CaseActivity[]>
     saveDraft(caseId: string, snapshot: AnswerSnapshot, version: number | null): Promise<DraftSave>
     submitAnswer(caseId: string, snapshot: AnswerSnapshot, requestId: string, draftVersion?: number | null): Promise<string>
-    requestReview(submissionId: string): Promise<void>
+    requestReview(submissionId: string): Promise<ReviewResponse>
     getLatestSubmission(caseId: string): Promise<Submission | null>
   }
 }

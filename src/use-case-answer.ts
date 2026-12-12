@@ -1,9 +1,9 @@
-import { FunctionsHttpError } from '@supabase/supabase-js'
+import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AnswerSnapshot, Case, Draft, Submission } from './contracts'
 import { answerChecklist, initialSnapshot, sameSnapshot } from './answer-formats'
 import { demoDraftKey, demoReceipts, demoSubmissionKey, readStored } from './demo-workspace'
-import type { JobLabSource } from './supabase'
+import { ReviewResponseError, type JobLabSource } from './supabase'
 
 type LocalDraft = AnswerSnapshot & { version: number | null }
 type SaveStatus = 'idle' | 'waiting' | 'saving' | 'saved' | 'error' | 'conflict'
@@ -38,6 +38,7 @@ export function useCaseAnswer(jobCase: Case, draft: Draft | null, previousSubmis
   const [submission, setSubmission] = useState(previousSubmission)
   const [reviewing, setReviewing] = useState(false)
   const [reviewError, setReviewError] = useState('')
+  const [reviewUnavailable, setReviewUnavailable] = useState(false)
   const reviewRequest = useRef<string | null>(null)
   const currentSubmission = useRef(submission?.id)
   const reviewId = canEdit && jobCase.aiReviewEnabled && source ? submission?.id : undefined
@@ -113,31 +114,37 @@ export function useCaseAnswer(jobCase: Case, draft: Draft | null, previousSubmis
     reviewRequest.current = reviewId
     setReviewing(true)
     setReviewError('')
+    setReviewUnavailable(false)
     try {
-      await source.requestReview(reviewId)
+      const result = await source.requestReview(reviewId)
+      if (result.status === 'ready') {
+        if (mounted.current && currentSubmission.current === reviewId) {
+          setSubmission((current) => current?.id === reviewId
+            ? { ...current, status: 'ready', review: result.review, rubricVersion: result.rubric_version }
+            : current)
+        }
+        return
+      }
+      if (mounted.current && currentSubmission.current === reviewId) {
+        setSubmission((current) => current?.id === reviewId && current.status !== 'ready'
+          ? { ...current, status: 'processing' }
+          : current)
+      }
     } catch (error) {
       if (mounted.current && currentSubmission.current === reviewId) {
-        setReviewError(error instanceof FunctionsHttpError && error.context.status === 429
+        const httpStatus = error instanceof FunctionsHttpError ? error.context.status : undefined
+        setReviewUnavailable(error instanceof FunctionsFetchError || error instanceof FunctionsRelayError ||
+          error instanceof ReviewResponseError || error instanceof SyntaxError || httpStatus === 408 || httpStatus === 429 ||
+          (httpStatus !== undefined && httpStatus >= 500))
+        setReviewError(httpStatus === 429
           ? 'Сервис проверки перегружен. Повторите разбор позже.'
-          : error instanceof FunctionsHttpError && error.context.status === 503
+          : httpStatus === 503
             ? 'Сервис разбора временно недоступен. Повторите попытку позже.'
             : 'Не удалось получить разбор. Попробуйте ещё раз.')
       }
     } finally {
-      try {
-        const updated = await source.getSubmission(reviewId)
-        if (updated && mounted.current && currentSubmission.current === reviewId) {
-          setSubmission(updated)
-          if (updated.status === 'ready') setReviewError('')
-        }
-      } catch {
-        if (mounted.current && currentSubmission.current === reviewId) {
-          setReviewError('Не удалось обновить статус разбора. Попробуйте ещё раз.')
-        }
-      } finally {
-        if (reviewRequest.current === reviewId) reviewRequest.current = null
-        if (mounted.current && currentSubmission.current === reviewId) setReviewing(false)
-      }
+      if (reviewRequest.current === reviewId) reviewRequest.current = null
+      if (mounted.current && currentSubmission.current === reviewId) setReviewing(false)
     }
   }, [source, reviewId])
 
@@ -148,24 +155,31 @@ export function useCaseAnswer(jobCase: Case, draft: Draft | null, previousSubmis
   }, [source, reviewId, reviewStatus, reviewError, requestReview])
 
   useEffect(() => {
-    if (!source || !reviewId || (reviewStatus !== 'pending' && reviewStatus !== 'processing') || (reviewStatus === 'pending' && reviewError)) return
+    if (!source || !reviewId || reviewStatus === 'ready' || (reviewStatus === 'pending' && reviewError && !reviewUnavailable)) return
     let active = true
-    const poll = window.setInterval(() => {
-      void source.getSubmission(reviewId).then((updated) => {
+    let timer: number
+    const poll = () => {
+      void source.getSubmission(reviewId, AbortSignal.timeout(5_000)).then((updated) => {
         if (updated && active && currentSubmission.current === reviewId) {
           setSubmission((current) => current?.status === 'ready' ? current : updated)
-          if (updated.status === 'ready') setReviewError('')
+          if (updated.status === 'ready') {
+            setReviewError('')
+            setReviewUnavailable(false)
+          }
         }
-      }).catch(() => { /* Retry the read on the next interval. */ })
-    }, 3_000)
+      }).catch(() => { /* Retry the read on the next interval. */ }).finally(() => {
+        if (active) timer = window.setTimeout(poll, 3_000)
+      })
+    }
+    if (reviewStatus !== 'failed' || reviewing) timer = window.setTimeout(poll, 3_000)
     const recover = reviewStatus === 'processing' && !reviewError
       ? window.setTimeout(() => { void requestReview() }, 95_000) : undefined
     return () => {
       active = false
-      window.clearInterval(poll)
+      window.clearTimeout(timer)
       window.clearTimeout(recover)
     }
-  }, [source, reviewId, reviewStatus, reviewError, requestReview])
+  }, [source, reviewId, reviewStatus, reviewError, reviewUnavailable, reviewing, requestReview])
 
   function restore() {
     version.current = serverDraft?.version ?? null
@@ -206,6 +220,7 @@ export function useCaseAnswer(jobCase: Case, draft: Draft | null, previousSubmis
         if (!mounted.current) return false
         currentSubmission.current = next.id
         setReviewError('')
+        setReviewUnavailable(false)
         setReviewing(false)
       } else {
         const records = demoReceipts(caseId)
@@ -240,7 +255,7 @@ export function useCaseAnswer(jobCase: Case, draft: Draft | null, previousSubmis
   }
 
   return {
-    snapshot, changeAnswer, status, pending, sending, submission, submit, submitError, reviewing, reviewError, requestReview,
+    snapshot, changeAnswer, status, pending, sending, submission, submit, submitError, reviewing, reviewError, reviewUnavailable, requestReview,
     save: () => { void save() },
     restore,
     retryConflict,

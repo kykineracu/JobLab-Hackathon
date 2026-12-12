@@ -32,6 +32,7 @@ import { ProfileImage, ResumeCard } from './Resume'
 import { StudentDashboard } from './StudentDashboard'
 import { currentDraft, hasUnsubmittedDraft } from './student-progress'
 import { AttemptComparison, SubmissionReview, workDate as date } from './SubmissionReview'
+import { getFallbackReview } from './review-fallback'
 import type { JobLabSource } from './supabase'
 import { useCaseAnswer } from './use-case-answer'
 import { useCatalogMotion } from './use-catalog-motion'
@@ -398,6 +399,7 @@ function EditorContents({ workspace, initialTab, source, draftAccess }: {
   const checklist = answerChecklist(previewSnapshot)
   const complete = Boolean(pending) || checklist.every(({ complete }) => complete)
   const example = !source && submission?.id === demoSubmission.id
+  const fallback = !editor.reviewing && getFallbackReview(jobCase, submission, editor.reviewUnavailable)
   const previousId = submission?.previousSubmissionId
   const previous = comparison?.id === previousId ? comparison : null
 
@@ -490,16 +492,25 @@ function EditorContents({ workspace, initialTab, source, draftAccess }: {
           <Card className="panel review-panel">
             <h2>{jobCase.aiReviewEnabled || example ? 'ИИ-разбор' : 'Проверка решения'}</h2>
             {!jobCase.aiReviewEnabled && !example && <p>Самопроверка по требованиям из задания.</p>}
-            {submission && jobCase.aiReviewEnabled && canEdit && editor.reviewError && <p role="alert">{editor.reviewError}</p>}
+            {submission && submission.status !== 'ready' && jobCase.aiReviewEnabled && canEdit && editor.reviewError && !fallback && <p role="alert">{editor.reviewError}</p>}
             {source && submission && jobCase.aiReviewEnabled && canEdit && submission.status !== 'ready' &&
-              (editor.reviewError || submission.status === 'failed') &&
+              (editor.reviewing || editor.reviewError || submission.status === 'failed') &&
               <Button type="button" variant="outline" data-glass-tone="soft" disabled={editor.reviewing}
-                onClick={() => { void editor.requestReview() }}>Повторить разбор</Button>}
+                onClick={() => { void editor.requestReview() }}>{editor.reviewing ? 'Запрашиваем разбор…' : 'Повторить разбор'}</Button>}
             {submission ? <>
-              <p className="muted" role="status">{submission.status === 'pending' && !source
-                ? 'Ответ сохранён в браузере.' : submission.status === 'pending' && !jobCase.aiReviewEnabled
-                  ? 'Ответ сохранён.' : submission.status === 'pending' && editor.reviewError
-                    ? 'Разбор не запущен' : statuses[submission.status]} · <time dateTime={submission.submittedAt}>{date.format(new Date(submission.submittedAt))}</time></p>
+              <p className="muted" role="status">
+                {fallback ? 'ИИ-разбор недоступен' : submission.status === 'pending' && !source
+                  ? 'Ответ сохранён в браузере.' : submission.status === 'pending' && !jobCase.aiReviewEnabled
+                    ? 'Ответ сохранён.' : submission.status === 'pending' && editor.reviewError
+                      ? 'Разбор не запущен' : editor.reviewing ? 'Идёт разбор' : statuses[submission.status]} · <time dateTime={submission.submittedAt}>{date.format(new Date(submission.submittedAt))}</time>
+              </p>
+              {fallback && <section className="review-stage review-next" aria-labelledby="fallback-review-heading">
+                <h3 id="fallback-review-heading">Резервный разбор</h3>
+                <p className="muted">Самопроверка по условиям кейса. Баллы появятся после ИИ-разбора.</p>
+                {fallback.calculation && <p>{fallback.calculation}</p>}
+                <ul>{fallback.checks.map((check) => <li key={check}>{check}</li>)}</ul>
+                <p><strong>Следующий шаг.</strong> {fallback.nextStep}</p>
+              </section>}
               {submission.status === 'ready' ? <SubmissionReview key={submission.id} submission={submission} previous={previous} example={example} />
                 : <><details className="material submitted-answer"><summary>Отправленное решение</summary><AnswerView snapshot={submission} /></details>
                   {previous && <AttemptComparison earlier={previous} current={submission} />}</>}
