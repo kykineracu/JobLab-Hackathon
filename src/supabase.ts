@@ -100,6 +100,10 @@ type Database = {
         Args: { p_case_id: string; p_answer: string; p_expected_user_id: string; p_request_id: string }
         Returns: string
       }
+      delete_own_submission: {
+        Args: { p_expected_user_id: string; p_submission_id: string }
+        Returns: undefined
+      }
       student_portfolio: {
         Args: { p_expected_user_id: string; p_submission_id?: string }
         Returns: StudentWork[]
@@ -466,6 +470,13 @@ export function createJobLabSource(client: JobLabSupabase, userId: string | null
       works.invalidate()
       counts.invalidate()
       return data
+    },
+    async deleteSubmission(submissionId: string) {
+      await accountRpc('delete_own_submission', { p_expected_user_id: currentUser(), p_submission_id: submissionId })
+      activity.invalidate()
+      works.invalidate()
+      counts.invalidate()
+      invitations.invalidate()
     },
     listCaseActivity: activity.read,
     async requestReview(submissionId) {

@@ -16,6 +16,7 @@ import type { JobLabSource } from './supabase'
 import { ResumeForm } from './Resume'
 import { studentLevel } from './student-progress'
 import { useWorkspaceLoad } from './use-workspace-load'
+import { DeleteSubmissionButton } from './DeleteSubmissionButton'
 import './student-profile.css'
 import './work-detail.css'
 
@@ -396,6 +397,7 @@ export function PortfolioReview({ submissionId, source, solutionOnly = false }: 
           <li><Clock3 size={17} aria-hidden="true" /> <time dateTime={data.work.submittedAt}>{workDate.format(new Date(data.work.submittedAt))}</time></li>
           {data.work.status === 'pending' && <li className="status-badge" data-closed="true">Без ИИ-разбора</li>}
         </ul>
+        {source && <DeleteSubmissionButton source={source} submissionId={submissionId} returnTo={studentWorksLink} />}
       </>}
     </header>
     {error ? <p className="work-detail-panel" role="alert">

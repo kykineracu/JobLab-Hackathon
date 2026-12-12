@@ -33,6 +33,7 @@ import { StudentDashboard } from './StudentDashboard'
 import { currentDraft, hasUnsubmittedDraft } from './student-progress'
 import { AttemptComparison, SubmissionReview, workDate as date } from './SubmissionReview'
 import { getFallbackReview } from './review-fallback'
+import { DeleteSubmissionButton } from './DeleteSubmissionButton'
 import type { JobLabSource } from './supabase'
 import { useCaseAnswer } from './use-case-answer'
 import { useCatalogMotion } from './use-catalog-motion'
@@ -514,6 +515,8 @@ function EditorContents({ workspace, initialTab, source, draftAccess }: {
               {submission.status === 'ready' ? <SubmissionReview key={submission.id} submission={submission} previous={previous} example={example} />
                 : <><details className="material submitted-answer"><summary>Отправленное решение</summary><AnswerView snapshot={submission} /></details>
                   {previous && <AttemptComparison earlier={previous} current={submission} />}</>}
+              {source && canEdit && <DeleteSubmissionButton key={submission.id} source={source}
+                submissionId={submission.id} returnTo={catalogLink} />}
               {previous && <a href={caseLink(jobCase.slug, previous.id)}>Открыть предыдущую попытку</a>}
               {(submission.status === 'ready' || (!jobCase.aiReviewEnabled && submission.status === 'pending')) && source && canEdit &&
                 <WorkSharing key={submission.id} submissionId={submission.id} source={source} />}
