@@ -4,6 +4,7 @@ import test from 'node:test'
 import { reviewModels } from '../supabase/functions/review-submission/models.ts'
 
 const [primary, fallback] = Object.keys(reviewModels)
+const router = 'openrouter/free'
 const submissionId = '11111111-1111-1111-1111-111111111111'
 const userId = '22222222-2222-2222-2222-222222222222'
 const answer = 'Дословная цитата'
@@ -76,8 +77,8 @@ test('review-submission', async (t) => {
         return reply(true)
       }
       assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions')
-      assert.equal(args.provider.allow_fallbacks, false)
-      assert.equal(Boolean(args.response_format), args.model === fallback)
+      assert.equal(args.provider.allow_fallbacks, args.model === router)
+      assert.equal(Boolean(args.response_format), args.model === fallback || args.model === router)
       state.models.push(args.model)
       return provider(args.model, init.signal, args)
     })
@@ -133,16 +134,16 @@ test('review-submission', async (t) => {
     assert.ok(state.logs.some(({ upstream_status }) => upstream_status === 503))
   })
 
-  await t.test('times out while reading the body, tries fallback once and supports retry of the same ID', async (ctx) => {
+  await t.test('times out while reading the body and supports retry after all models fail', async (ctx) => {
     const originalTimeout = AbortSignal.timeout
     let timeouts = 0
     ctx.mock.method(AbortSignal, 'timeout', (ms) => {
-      if (ms === 35_000 && timeouts++ === 0) return AbortSignal.abort()
+      if (ms === 16_000 && timeouts++ === 0) return AbortSignal.abort()
       return originalTimeout(ms)
     })
     const state = setup(ctx, (model, signal) => {
       if (signal.aborted) return { ok: true, headers: new Map(), json: () => signal.throwIfAborted() }
-      if (model === fallback) return reply({}, 429, { 'Retry-After': '12' })
+      if (model !== primary) return reply({}, 429, { 'Retry-After': '12' })
       return completion(model)
     })
     const failed = await call()
@@ -156,10 +157,25 @@ test('review-submission', async (t) => {
     assert.ok(state.logs.some(({ code }) => code === 'timeout'))
     assert.equal(JSON.stringify(state.logs).includes(answer), false)
     assert.equal((await call()).status, 200)
-    assert.deepEqual(state.models, [primary, fallback, primary])
+    assert.deepEqual(state.models, [primary, fallback, router, primary])
+  })
+
+  await t.test('uses the free router after throttling and timeout and saves its selected model', async (ctx) => {
+    const state = setup(ctx, (model) => {
+      if (model === primary) return reply({}, 429)
+      if (model === fallback) return reply({}, 504)
+      return completion('provider/routed-model:free')
+    })
+    const response = await call()
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).model, 'provider/routed-model:free')
+    assert.deepEqual(state.models, [primary, fallback, router])
+    assert.equal(state.status, 'ready')
   })
 
   await t.test('validates review fields, scores, unique IDs and literal evidence', async (ctx) => {
+    env.JOBLAB_EVAL_USER_ID = userId
+    ctx.after(() => { delete env.JOBLAB_EVAL_USER_ID })
     const results = [
       { ...modelReview, gap: 42 },
       { ...modelReview, criteria: [{ ...modelReview.criteria[0], score: 2.5 }] },
@@ -170,7 +186,7 @@ test('review-submission', async (t) => {
     ]
     const state = setup(ctx, (model) => completion(model, results.shift()))
     for (let index = 0; index < 6; index++) {
-      assert.equal((await call()).status, 502)
+      assert.equal((await call({ submission_id: submissionId, evaluation_model: primary })).status, 502)
       assert.equal(state.status, 'failed')
     }
     assert.deepEqual(state.models, Array(6).fill(primary))

@@ -148,7 +148,7 @@ function reviewSchema(ids: string[], excerptIds: string[]) {
 }
 
 export type ValidatedReview = ReturnType<typeof validateReview>
-export type ModelResult = { review: ValidatedReview; provider: string; model: ReviewModel }
+export type ModelResult = { review: ValidatedReview; provider: string; model: string }
 
 type ModelErrorCode = 'rate_limit' | 'timeout' | 'upstream' | 'invalid_review' | 'invalid_rubric'
 
@@ -184,7 +184,7 @@ function upstreamError(status: unknown, retryAfter: string | null, error?: unkno
   return new ModelError('upstream', options)
 }
 
-export async function evaluate(input: ReviewInput, key: string, model: ReviewModel): Promise<ModelResult> {
+export async function evaluate(input: ReviewInput, key: string, model: ReviewModel | 'openrouter/free', timeoutMs = 35_000): Promise<ModelResult> {
   const ids = input.rubric.criteria.map(({ id }) => id)
   if (!ids.length || ids.some((id) => !isText(id)) || new Set(ids).size !== ids.length) {
     throw new ModelError('invalid_rubric')
@@ -196,8 +196,9 @@ export async function evaluate(input: ReviewInput, key: string, model: ReviewMod
     ? new Map([...locations].map(([id, { quote }]) => [id, quote]))
     : evidenceOptions(input.answer)
   const schema = reviewSchema(ids, [...excerpts.keys()])
-  const structured = reviewModels[model].structured
-  const signal = AbortSignal.timeout(35_000)
+  const routed = model === 'openrouter/free'
+  const structured = routed || reviewModels[model].structured
+  const signal = AbortSignal.timeout(timeoutMs)
   let data: unknown
   let retryAfter: string | null
   try {
@@ -209,8 +210,8 @@ export async function evaluate(input: ReviewInput, key: string, model: ReviewMod
         model,
         stream: false,
         max_tokens: 4096,
-        reasoning: { effort: 'low', exclude: true },
-        provider: { allow_fallbacks: false, require_parameters: structured },
+        ...(!routed && { reasoning: { effort: 'low', exclude: true } }),
+        provider: { allow_fallbacks: routed, require_parameters: structured },
         messages: [
           { role: 'system', content: instructions + '\nВерни JSON по схеме: ' + JSON.stringify(schema) },
           { role: 'user', content: JSON.stringify({
@@ -241,14 +242,14 @@ export async function evaluate(input: ReviewInput, key: string, model: ReviewMod
   if (isRecord(data) && isRecord(data.error)) throw upstreamError(data.error.code, retryAfter, data.error)
 
   const choice = isRecord(data) && Array.isArray(data.choices) ? data.choices[0] : null
-  if (!isRecord(data) || data.model !== model || !isText(data.provider) ||
+  if (!isRecord(data) || !isText(data.model) || (routed ? !data.model.endsWith(':free') : data.model !== model) || !isText(data.provider) ||
       !isRecord(choice) || choice.finish_reason !== 'stop' ||
       !isRecord(choice.message) || !isText(choice.message.content)) {
     throw new ModelError('invalid_review', { detail: 'completion_envelope' })
   }
   try {
     const value = resolveEvidence(JSON.parse(choice.message.content), excerpts, locations)
-    return { review: validateReview(value, ids, fields ? Object.values(fields).join('\n') : input.answer, fields), provider: data.provider, model }
+    return { review: validateReview(value, ids, fields ? Object.values(fields).join('\n') : input.answer, fields), provider: data.provider, model: data.model }
   } catch (error) {
     if (error instanceof ModelError) throw error
     throw new ModelError('invalid_review', { detail: 'review_payload' })

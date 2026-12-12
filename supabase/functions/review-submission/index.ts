@@ -29,7 +29,7 @@ function getKey(mapName: string, legacyName: string) {
   return keys.default ?? Deno.env.get(legacyName)
 }
 
-function diagnostic(stage: string, code: string, startedAt: number, model?: ReviewModel, failure?: ModelError) {
+function diagnostic(stage: string, code: string, startedAt: number, model?: string, failure?: ModelError) {
   console.warn(JSON.stringify({
     event: 'submission_review', stage, code, model, duration_ms: elapsed(startedAt),
     upstream_status: failure?.upstreamStatus, detail: failure?.detail,
@@ -38,7 +38,7 @@ function diagnostic(stage: string, code: string, startedAt: number, model?: Revi
 
 function canUseFallback(error: unknown) {
   if (!(error instanceof ModelError)) return false
-  if (error.code === 'rate_limit' || error.code === 'timeout') return true
+  if (error.code === 'rate_limit' || error.code === 'timeout' || error.code === 'invalid_review') return true
   const status = error.upstreamStatus
   return error.code === 'upstream' && (status === undefined || status === 404 || status >= 500)
 }
@@ -138,10 +138,10 @@ Deno.serve(async (request) => {
       return saved ? reply({ error: 'unavailable' }, 503) : reply({ status: 'processing' })
     }
 
-    const attempt = async (model: ReviewModel, attemptStage: string) => {
+    const attempt = async (model: ReviewModel | 'openrouter/free', attemptStage: string, timeoutMs: number) => {
       const attemptStartedAt = performance.now()
       try {
-        return await evaluate(claim, key, model)
+        return await evaluate(claim, key, model, timeoutMs)
       } catch (error) {
         const failure = error instanceof ModelError ? error : new ModelError('upstream')
         diagnostic(attemptStage, failure.code, attemptStartedAt, model, failure)
@@ -152,12 +152,17 @@ Deno.serve(async (request) => {
     let result
     try {
       try {
-        result = await attempt(primary, 'primary')
+        result = await attempt(primary, 'primary', evaluationModel ? 35_000 : 16_000)
       } catch (error) {
         if (!canUseFallback(error) || !isReviewModel(fallback)) {
           throw error
         }
-        result = await attempt(fallback, 'fallback')
+        try {
+          result = await attempt(fallback, 'fallback', 35_000)
+        } catch (failure) {
+          if (!canUseFallback(failure)) throw failure
+          result = await attempt('openrouter/free', 'free_router', 22_000)
+        }
       }
     } catch (error) {
       stage = 'finish'

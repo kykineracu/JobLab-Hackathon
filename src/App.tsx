@@ -505,8 +505,8 @@ function EditorContents({ workspace, initialTab, source, draftAccess }: {
                       ? 'Разбор не запущен' : editor.reviewing ? 'Идёт разбор' : statuses[submission.status]} · <time dateTime={submission.submittedAt}>{date.format(new Date(submission.submittedAt))}</time>
               </p>
               {fallback && <section className="review-stage review-next" aria-labelledby="fallback-review-heading">
-                <h3 id="fallback-review-heading">Резервный разбор</h3>
-                <p className="muted">Самопроверка по условиям кейса. Баллы появятся после ИИ-разбора.</p>
+                <h3 id="fallback-review-heading">Что проверить в решении</h3>
+                <p className="muted">Рекомендации по условиям кейса. Баллы появятся после ИИ-проверки.</p>
                 {fallback.calculation && <p>{fallback.calculation}</p>}
                 <ul>{fallback.checks.map((check) => <li key={check}>{check}</li>)}</ul>
                 <p><strong>Следующий шаг.</strong> {fallback.nextStep}</p>
