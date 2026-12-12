@@ -210,7 +210,7 @@ export async function evaluate(input: ReviewInput, key: string, model: ReviewMod
         model,
         stream: false,
         max_tokens: 4096,
-        ...(!routed && { reasoning: { effort: 'low', exclude: true } }),
+        reasoning: routed ? { enabled: false, exclude: true } : { effort: 'low', exclude: true },
         provider: { allow_fallbacks: routed, require_parameters: structured },
         messages: [
           { role: 'system', content: instructions + '\nВерни JSON по схеме: ' + JSON.stringify(schema) },
@@ -242,10 +242,14 @@ export async function evaluate(input: ReviewInput, key: string, model: ReviewMod
   if (isRecord(data) && isRecord(data.error)) throw upstreamError(data.error.code, retryAfter, data.error)
 
   const choice = isRecord(data) && Array.isArray(data.choices) ? data.choices[0] : null
-  if (!isRecord(data) || !isText(data.model) || (routed ? !data.model.endsWith(':free') : data.model !== model) || !isText(data.provider) ||
-      !isRecord(choice) || choice.finish_reason !== 'stop' ||
-      !isRecord(choice.message) || !isText(choice.message.content)) {
-    throw new ModelError('invalid_review', { detail: 'completion_envelope' })
+  if (!isRecord(data) || !isText(data.model) || (!routed && data.model !== model) || !isText(data.provider)) {
+    throw new ModelError('invalid_review', { detail: 'completion_metadata' })
+  }
+  if (!isRecord(choice) || !isRecord(choice.message) || !isText(choice.message.content)) {
+    throw new ModelError('invalid_review', { detail: 'completion_content' })
+  }
+  if (choice.finish_reason !== 'stop' && !(routed && choice.finish_reason === 'length')) {
+    throw new ModelError('invalid_review', { detail: 'completion_finish_reason' })
   }
   try {
     const value = resolveEvidence(JSON.parse(choice.message.content), excerpts, locations)
